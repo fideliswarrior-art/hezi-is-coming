@@ -322,6 +322,18 @@ export function PartnerDashboardPage({
       training_schedule_summary: editSchedule.trim(),
       whatsapp_contact: editWpp.trim(),
     });
+    if (activeHeziPartner) {
+      updPartner(activeHeziPartner.id, {
+        name: editName.trim() || activeHeziPartner.name,
+        city: editCity.trim() || activeHeziPartner.city,
+        address: editAddress.trim(),
+        neighborhood: editNeighborhood.trim(),
+        latitude: editLat.trim() ? Number(editLat) : null,
+        longitude: editLng.trim() ? Number(editLng) : null,
+        trainingScheduleSummary: editSchedule.trim(),
+        whatsappContact: editWpp.trim(),
+      });
+    }
     setFeedback({ ok: true, msg: "Identidade do parceiro atualizada!" });
   };
 
@@ -760,7 +772,7 @@ export function PartnerDashboardPage({
                 previewClassName="w-24 h-14 rounded-xl object-cover border border-[#EAEBEF]"
               />
             </div>
-            {activePartner.partner_tier === "qualified" && (
+            {(activeHeziPartner ? activeHeziPartner.modules?.ovr === true : activePartner.partner_tier === "qualified") && (
             <div className="pt-3 border-t border-[#EAEBEF] space-y-3">
               <p className="text-xs font-black uppercase text-[#FF5500]">
                 Dados do Local &amp; Treinos (Mapa /treinos)
@@ -842,7 +854,7 @@ export function PartnerDashboardPage({
         )}
 
         {/* TAB 5: TURMAS & TREINOS (PARCEIRO QUALIFICADO) */}
-        {tab === "turmas" && activePartner.partner_tier === "qualified" && (
+        {tab === "turmas" && (activeHeziPartner ? activeHeziPartner.modules?.training === true : activePartner.partner_tier === "qualified") && (
           <div className="space-y-4">
             <form
               onSubmit={(e) => {
@@ -1093,6 +1105,40 @@ export function PartnerDashboardPage({
                                     {studentSeasonGp} GP
                                   </span>
                                 )}
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    if (!window.confirm(`Desvincular ${student.apelido || student.nome} deste projeto?`)) {
+                                      return;
+                                    }
+                                    const resp = await fetch("/api/hezi/partner/unlink-student", {
+                                      method: "POST",
+                                      headers: { "content-type": "application/json" },
+                                      body: JSON.stringify({
+                                        userId: student.id,
+                                        partnerId: activePartner.id,
+                                      }),
+                                    });
+                                    const data = (await resp.json().catch(() => ({}))) as {
+                                      ok?: boolean;
+                                      user?: Partial<typeof student>;
+                                    };
+                                    if (resp.ok && data.ok) {
+                                      updUser(student.id, {
+                                        basePartnerId: undefined,
+                                        base_partner_id: undefined,
+                                        ...(data.user || {}),
+                                      });
+                                      setFeedback({
+                                        ok: true,
+                                        msg: `${student.apelido || student.nome} desvinculado de ${activePartner.name}.`,
+                                      });
+                                    }
+                                  }}
+                                  className="text-[10px] font-bold text-[#6E7381] hover:text-[#EF4444] underline ml-1"
+                                >
+                                  Desvincular
+                                </button>
                               </div>
                             </div>
                             {alreadyCheckedIn ? (
@@ -1230,7 +1276,7 @@ export function PartnerDashboardPage({
         )}
 
         {/* TAB 6: ALUNOS (LISTA & CONVITE + AVALIAR ALUNOS) */}
-        {tab === "avaliar" && activePartner.partner_tier === "qualified" && (
+        {tab === "avaliar" && (activeHeziPartner ? activeHeziPartner.modules?.ovr === true : activePartner.partner_tier === "qualified") && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-2 bg-white border border-[#EAEBEF] rounded-2xl p-1.5">
               <button

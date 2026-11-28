@@ -1,10 +1,13 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Calendar, List, Map as MapIcon, MapPin, MessageCircle, ShieldCheck, UserCheck } from "lucide-react";
+import { useHeziPlatform } from "@/lib/hezi/store";
 import { usePartnerStore } from "../services/partnerService";
+import type { Partner } from "../types";
 
 export function TreinosPage() {
-  const partners = usePartnerStore((s) => s.partners);
+  const heziPartners = useHeziPlatform((s) => s.partners);
+  const legacyPartners = usePartnerStore((s) => s.partners);
   const trainingSlots = usePartnerStore((s) => s.trainingSlots || []);
   const submitPartnerApplication = usePartnerStore((s) => s.submitPartnerApplication);
 
@@ -22,16 +25,37 @@ export function TreinosPage() {
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
   const [selectedMapPartnerId, setSelectedMapPartnerId] = useState<string | null>(null);
 
-  const qualifiedPartners = useMemo(
-    () =>
-      partners.filter(
-        (p) =>
-          p.is_active &&
-          p.partner_tier === "qualified" &&
-          Boolean(p.address && p.address.trim().length > 0),
-      ),
-    [partners],
-  );
+  const qualifiedPartners = useMemo<Partner[]>(() => {
+    return heziPartners
+      .filter((hp) => hp.active && hp.modules?.ovr === true)
+      .map((hp) => {
+        const legacy = legacyPartners.find((lp) => lp.id === hp.id);
+        const addr = (hp.address ?? legacy?.address ?? "").trim();
+        return {
+          id: hp.id,
+          user_id: 0,
+          name: hp.name,
+          slug: hp.slug,
+          bio: legacy?.bio || "",
+          instagram: legacy?.instagram || "",
+          logo_url: legacy?.logo_url || "",
+          banner_url: legacy?.banner_url || "",
+          is_active: hp.active,
+          created_at: new Date(hp.createdAt).toISOString(),
+          partner_tier: "qualified" as const,
+          city: hp.city || legacy?.city,
+          neighborhood: hp.neighborhood ?? legacy?.neighborhood,
+          state: hp.state ?? legacy?.state,
+          address: addr,
+          latitude: hp.latitude ?? legacy?.latitude ?? null,
+          longitude: hp.longitude ?? legacy?.longitude ?? null,
+          training_schedule_summary:
+            hp.trainingScheduleSummary ?? legacy?.training_schedule_summary,
+          whatsapp_contact: hp.whatsappContact ?? legacy?.whatsapp_contact,
+        };
+      })
+      .filter((p) => Boolean(p.address && p.address.trim().length > 0));
+  }, [heziPartners, legacyPartners]);
 
   const cities = useMemo(
     () =>

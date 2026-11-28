@@ -337,6 +337,14 @@ export interface HeziPartner {
   active: boolean;
   createdAt: number;
   gpConfig?: HeziPartnerGpConfig;
+  address?: string;
+  neighborhood?: string;
+  state?: string;
+  mapsUrl?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  trainingScheduleSummary?: string;
+  whatsappContact?: string;
 }
 
 export interface BillingActivityLog {
@@ -631,6 +639,36 @@ export function hasConfirmedTrainingCheckinToday(
   );
 }
 
+export interface HeziEventParticipant {
+  id: string;
+  userId?: number;
+  rosterUserIds?: number[];
+  name: string;
+  whatsapp?: string;
+  status: "confirmed" | "played" | "wo";
+  finalPlacement?: number;
+  winsCount?: number;
+}
+
+export interface HeziHpLedgerEntry {
+  id: string;
+  eventId: number;
+  eventTitle?: string;
+  partnerId: string;
+  userId?: number | null;
+  teamId?: string | null;
+  pendingWhatsapp?: string;
+  participantName: string;
+  modality: "1x1" | "3x3" | "5x5";
+  category: string;
+  seasonYear: number;
+  placementHp: number;
+  winBonusHp: number;
+  totalHp: number;
+  status: "active" | "revoked";
+  createdAt: number;
+}
+
 export interface HeziEventItem {
   id: number;
   t: string;
@@ -644,6 +682,125 @@ export interface HeziEventItem {
   partnerId?: string;
   city?: string;
   courtMasterEnabled?: boolean;
+  modality?: "1x1" | "3x3" | "5x5";
+  category?: string;
+  sanctionTier?: "HEZI_50" | "HEZI_100" | "HEZI_250" | "HEZI_500" | "HEZI_1000";
+  participants?: HeziEventParticipant[];
+  auditStatus?: "approved" | "pending_audit" | "gp_only";
+  auditReason?: string;
+  homologatedAt?: number;
+}
+
+export function normalizeWhatsapp11(raw?: string | null): string {
+  if (!raw) return "";
+  const digits = String(raw).replace(/\D/g, "");
+  return digits.length >= 11 ? digits.slice(-11) : digits;
+}
+
+export function getUserHpFromLedger(
+  u: HeziUser | null | undefined,
+  hpLedger: HeziHpLedgerEntry[] = [],
+  seasonYear?: number,
+): number {
+  if (!u) return 0;
+  const userEntries = hpLedger.filter(
+    (e) =>
+      e.status === "active" &&
+      e.userId === u.id &&
+      (!seasonYear || e.seasonYear === seasonYear),
+  );
+  if (userEntries.length === 0) {
+    return Math.max(0, Number(u.hp ?? 0));
+  }
+  const ledgerSum = userEntries.reduce((acc, e) => acc + (Number(e.totalHp) || 0), 0);
+  const legacyBase = Number((u as any).legacyHpBase ?? 0);
+  return Math.max(0, legacyBase + ledgerSum);
+}
+
+export function computeServerOvrEvaluation(
+  u: HeziUser,
+  rInput: Record<string, number | null | undefined>,
+  nota = "",
+  cycle = "Mensal",
+) {
+  const currentSub = u.sub || baseSub;
+  const currentBd = u.bd || B0();
+  const baseR = u.r || mkR(currentSub);
+  const sanitizedR = { ...baseR } as Record<NanoKey, number>;
+
+  for (const c of CATS) {
+    for (const [nk] of c.n) {
+      const val = rInput[nk];
+      if (typeof val === "number" && Number.isFinite(val)) {
+        sanitizedR[nk] = Math.max(0, Math.min(20, Math.round(val)));
+      }
+    }
+  }
+
+  const domHand = u.dominantHand || "destro";
+  const rawPreviewSub = {} as Record<CatKey, number>;
+  CATS.forEach((c) => {
+    const baseVal = currentSub[c.k] ?? 65;
+    const allUntouched = c.n.every(([nk]) => rInput[nk] === null || rInput[nk] === undefined);
+    rawPreviewSub[c.k] = allUntouched
+      ? baseVal
+      : Math.round(baseVal * 0.7 + sessao(c, sanitizedR, domHand) * 0.3);
+  });
+
+  const prevOvr = ovr(currentSub);
+  const rawNextOvr = ovr(rawPreviewSub);
+  const rawDelta = rawNextOvr - prevOvr;
+  const cappedDelta =
+    rawDelta > 0
+      ? Math.min(5, Math.max(1, Math.round((5 * rawDelta) / (rawDelta + 5))))
+      : rawDelta;
+  const scaleFactor = rawDelta > 0 ? cappedDelta / rawDelta : 1;
+
+  const nextSub = {} as Record<CatKey, number>;
+  CATS.forEach((c) => {
+    const baseVal = currentSub[c.k] ?? 65;
+    const diff = rawPreviewSub[c.k] - baseVal;
+    nextSub[c.k] = Math.min(99, Math.max(50, Math.round(baseVal + diff * scaleFactor)));
+  });
+
+  const nextOvr = Math.min(99, prevOvr + cappedDelta);
+  const nextBd = { ...currentBd };
+  CATS.forEach((c) => {
+    const nv = nextSub[c.k];
+    const b = currentBd[c.k] || { l: 0, s: 0 };
+    if (b.l < 3 && nv >= THR[b.l]) {
+      const s = b.s + 1;
+      nextBd[c.k] = s >= 2 ? { l: b.l + 1, s: 0 } : { l: b.l, s };
+    } else {
+      nextBd[c.k] = { l: b.l, s: 0 };
+    }
+  });
+
+  const nowTs = Date.now();
+  const evalDate = new Date(nowTs).toLocaleDateString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+  });
+  const evalEntry = {
+    id: `eval-${nowTs}`,
+    date: evalDate,
+    cycle,
+    prevOvr,
+    nextOvr,
+    sub: nextSub,
+    r: { ...sanitizedR },
+    bd: nextBd,
+    nota: (nota || "").trim(),
+  };
+
+  return {
+    prevOvr,
+    nextOvr,
+    nextSub,
+    sanitizedR,
+    nextBd,
+    evalEntry,
+    evalDate,
+  };
 }
 
 export function isActiveSubscriber(u?: HeziUser | null): boolean {
@@ -819,9 +976,11 @@ export interface HeziPlatformState {
   deleteEventHistory: (id: string) => void;
   globalPassConfig?: HeziPartnerGpConfig;
   setGlobalPassConfig: (cfg: HeziPartnerGpConfig) => void;
+  hpLedger: HeziHpLedgerEntry[];
+  setHpLedger: (entries: HeziHpLedgerEntry[]) => void;
   hydrateFromRemote: (
     remote: Partial<
-      Pick<HeziPlatformState, "lastModified" | "users" | "evs" | "partners" | "notifications" | "eventHistory" | "globalPassConfig">
+      Pick<HeziPlatformState, "lastModified" | "users" | "evs" | "partners" | "notifications" | "eventHistory" | "globalPassConfig" | "hpLedger">
     >,
   ) => void;
 }
@@ -836,11 +995,19 @@ export const useHeziPlatform = create<HeziPlatformState>()(
       notifications: [],
       eventHistory: [],
       globalPassConfig: undefined,
+      hpLedger: [],
 
       setGlobalPassConfig: (cfg) =>
         set((s) => ({
           ...s,
           globalPassConfig: validateGpConfig(cfg),
+          lastModified: Date.now(),
+        })),
+
+      setHpLedger: (entries) =>
+        set((s) => ({
+          ...s,
+          hpLedger: entries,
           lastModified: Date.now(),
         })),
 
@@ -1007,6 +1174,7 @@ export const useHeziPlatform = create<HeziPlatformState>()(
           notifications: remote.notifications ?? s.notifications,
           eventHistory: remote.eventHistory ?? s.eventHistory ?? [],
           globalPassConfig: remote.globalPassConfig ?? s.globalPassConfig,
+          hpLedger: remote.hpLedger ?? s.hpLedger ?? [],
         })),
     }),
     {
@@ -1019,6 +1187,7 @@ export const useHeziPlatform = create<HeziPlatformState>()(
         notifications: s.notifications,
         eventHistory: s.eventHistory,
         globalPassConfig: s.globalPassConfig,
+        hpLedger: s.hpLedger,
       }),
     },
   ),

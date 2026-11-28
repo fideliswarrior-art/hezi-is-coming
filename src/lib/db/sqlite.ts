@@ -58,6 +58,7 @@ const memoryFallback = {
   evs: structuredClone(E0) as HeziEventItem[],
   partners: [] as HeziPartner[],
   globalPassConfig: undefined as any,
+  hpLedger: [] as any[],
   billingLogs: [] as BillingActivityLog[],
   notifications: [] as HeziNotification[],
   heziUpdatedAt: 0,
@@ -207,6 +208,12 @@ function getDb(): SqliteDatabase | null {
       );
 
       CREATE TABLE IF NOT EXISTS global_pass_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        payload_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS hp_ledger_state (
         id INTEGER PRIMARY KEY CHECK (id = 1),
         payload_json TEXT NOT NULL,
         updated_at INTEGER NOT NULL
@@ -715,6 +722,19 @@ export function loadFullSyncStateFromDb() {
     }
   }
 
+  const hpLedgerRow = prepareCached(
+    db,
+    "SELECT payload_json FROM hp_ledger_state WHERE id = 1",
+  ).get() as { payload_json: string } | undefined;
+  let hpLedger: any[] = [];
+  if (hpLedgerRow?.payload_json) {
+    try {
+      hpLedger = JSON.parse(hpLedgerRow.payload_json) as any[];
+    } catch {
+      hpLedger = [];
+    }
+  }
+
   const peladaRow = prepareCached(
     db,
     "SELECT payload_json, updated_at FROM pelada_totem_state WHERE id = 1",
@@ -731,6 +751,7 @@ export function loadFullSyncStateFromDb() {
       evs,
       partners,
       globalPassConfig,
+      hpLedger,
       notifications,
     },
     heziUpdatedAt,
@@ -742,6 +763,7 @@ function mergeUserPreservingServerFields(
   prev: HeziUser,
   partners: HeziPartner[],
   globalSeasonId = "2026-T1",
+  allowAdminBasePartnerOverride = false,
 ): HeziUser {
   const gpHistMap = new Map<string, NonNullable<HeziUser["gpHistory"]>[number]>();
   for (const item of u.gpHistory || []) {
@@ -803,11 +825,30 @@ function mergeUserPreservingServerFields(
     autorizacaoImagem: u.autorizacaoImagem ?? prev.autorizacaoImagem,
     autorizacaoImagemData: u.autorizacaoImagemData ?? prev.autorizacaoImagemData,
     evalDraft: u.evalDraft ?? prev.evalDraft,
+    basePartnerId: allowAdminBasePartnerOverride ? u.basePartnerId : prev.basePartnerId,
+    base_partner_id: allowAdminBasePartnerOverride ? u.base_partner_id : prev.base_partner_id,
     gpHistory: mergedGpHistory.length > 0 ? mergedGpHistory : u.gpHistory,
     claimedRewards: mergedClaimed.length > 0 ? mergedClaimed : u.claimedRewards,
     gpByPartner: mergedGpByPartner,
     gp: mergedGpByPartner["hezi"] ?? u.gp ?? prev.gp ?? 0,
   };
+}
+
+function mergeHpLedgerEntries(existing: any[], incoming: any[]): any[] {
+  const map = new Map<string, any>();
+  for (const e of existing || []) {
+    if (e?.id) map.set(e.id, e);
+  }
+  for (const e of incoming || []) {
+    if (!e?.id) continue;
+    const prev = map.get(e.id);
+    if (prev && prev.status === "revoked") {
+      map.set(e.id, prev);
+    } else {
+      map.set(e.id, e);
+    }
+  }
+  return Array.from(map.values());
 }
 
 export function saveHeziStateToDb(
@@ -816,11 +857,14 @@ export function saveHeziStateToDb(
     evs?: HeziEventItem[];
     partners?: HeziPartner[];
     globalPassConfig?: any;
+    hpLedger?: any[];
     notifications?: HeziNotification[];
     lastModified?: number;
+    _allowAdminBasePartnerOverride?: boolean;
   },
   updatedAt: number,
 ) {
+  const allowAdminOverride = Boolean(hezi._allowAdminBasePartnerOverride);
   const db = getDb();
   if (!db) {
     const partnersList = hezi.partners ?? memoryFallback.partners;
@@ -832,12 +876,17 @@ export function saveHeziStateToDb(
       const existingMap = new Map(memoryFallback.users.map((u) => [u.id, u]));
       memoryFallback.users = hezi.users.map((u) => {
         const prev = existingMap.get(u.id);
-        return prev ? mergeUserPreservingServerFields(u, prev, partnersList, globalSid) : u;
+        return prev
+          ? mergeUserPreservingServerFields(u, prev, partnersList, globalSid, allowAdminOverride)
+          : u;
       });
     }
     if (hezi.evs) memoryFallback.evs = hezi.evs;
     if (hezi.partners) memoryFallback.partners = hezi.partners;
     if (hezi.globalPassConfig) memoryFallback.globalPassConfig = hezi.globalPassConfig;
+    if (hezi.hpLedger) {
+      memoryFallback.hpLedger = mergeHpLedgerEntries(memoryFallback.hpLedger, hezi.hpLedger);
+    }
     if (hezi.notifications) memoryFallback.notifications = hezi.notifications;
     memoryFallback.heziUpdatedAt = updatedAt;
     return;
@@ -874,7 +923,9 @@ export function saveHeziStateToDb(
   const currentUsers = hezi.users
     ? hezi.users.map((u) => {
         const prev = existingMap.get(u.id);
-        return prev ? mergeUserPreservingServerFields(u, prev, partnersList, globalSid) : u;
+        return prev
+          ? mergeUserPreservingServerFields(u, prev, partnersList, globalSid, allowAdminOverride)
+          : u;
       })
     : existingUsers;
   const currentEvs = hezi.evs ?? readEventsFromDb(db);
@@ -902,6 +953,31 @@ export function saveHeziStateToDb(
         updated_at = excluded.updated_at
     `,
     ).run(JSON.stringify(hezi.globalPassConfig), updatedAt);
+  }
+  if (hezi.hpLedger) {
+    const ledgerRow = prepareCached(
+      db,
+      "SELECT payload_json FROM hp_ledger_state WHERE id = 1",
+    ).get() as { payload_json: string } | undefined;
+    let existingLedger: any[] = [];
+    if (ledgerRow?.payload_json) {
+      try {
+        existingLedger = JSON.parse(ledgerRow.payload_json) as any[];
+      } catch {
+        existingLedger = [];
+      }
+    }
+    const mergedLedger = mergeHpLedgerEntries(existingLedger, hezi.hpLedger);
+    prepareCached(
+      db,
+      `
+      INSERT INTO hp_ledger_state (id, payload_json, updated_at)
+      VALUES (1, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        payload_json = excluded.payload_json,
+        updated_at = excluded.updated_at
+    `,
+    ).run(JSON.stringify(mergedLedger), updatedAt);
   }
   if (hezi.notifications) {
     prepareCached(

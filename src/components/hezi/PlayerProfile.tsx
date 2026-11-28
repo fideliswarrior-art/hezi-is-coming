@@ -718,9 +718,45 @@ export function ProfileEditModal({
 
 export function RankingsPage({ S }: { S: AppContextProps }) {
   const u = S.me;
+  const platformHpLedger = useHeziPlatform((st) => st.hpLedger || []);
   const partnerList = usePartnerStore((s) => s.partners);
-  const { hpLedger, subEvents, circuits, registrations, matches } = usePartnerStore();
+  const { hpLedger: legacyHpLedger, subEvents, circuits, registrations, matches } = usePartnerStore();
   const { teams, rosterMembers } = useTeamStore();
+
+  const hpLedger = useMemo(() => {
+    const map = new Map<string, (typeof legacyHpLedger)[number]>();
+    for (const e of legacyHpLedger) {
+      if (e?.id) map.set(e.id, e);
+    }
+    for (const e of platformHpLedger) {
+      if (!e?.id) continue;
+      map.set(e.id, {
+        id: e.id,
+        user_id: e.userId ?? null,
+        team_id: e.teamId ?? null,
+        entry_scope: e.teamId ? "team" : "individual",
+        circuit_id: String(e.eventId),
+        sub_event_id: String(e.eventId),
+        modality: e.modality,
+        category: (e.category || "open_masc") as CategoryCode,
+        season_year: e.seasonYear,
+        effective_tier: "HEZI_100",
+        final_placement: 1,
+        real_wins_count: Math.round((Number(e.winBonusHp) || 0) / 2),
+        real_losses_count: 0,
+        point_diff_sum: 0,
+        placement_hp: e.placementHp,
+        win_bonus_hp: e.winBonusHp,
+        total_hp: e.totalHp,
+        status: e.status,
+        revoke_reason: null,
+        created_at: new Date(e.createdAt).toISOString(),
+        participant_name: e.participantName,
+        circuit_title: e.eventTitle,
+      });
+    }
+    return Array.from(map.values());
+  }, [legacyHpLedger, platformHpLedger]);
 
   const [modalityTab, setModalityTab] = useState<RankingModalityTab>("all_around");
   const [teamFilter, setTeamFilter] = useState<"3x3" | "5x5">("3x3");

@@ -113,6 +113,7 @@ export async function saveHeziToSupabase(
           mergedGpByPartner["hezi"] = Math.max(0, Number(prev.gp ?? u.gp ?? 0));
         }
 
+        const allowAdminOverride = Boolean((hezi as any)._allowAdminBasePartnerOverride);
         return {
           ...u,
           senha: u.senha ?? prev.senha,
@@ -126,6 +127,8 @@ export async function saveHeziToSupabase(
           autorizacaoImagem: u.autorizacaoImagem ?? prev.autorizacaoImagem,
           autorizacaoImagemData: u.autorizacaoImagemData ?? prev.autorizacaoImagemData,
           evalDraft: u.evalDraft ?? prev.evalDraft,
+          basePartnerId: allowAdminOverride ? u.basePartnerId : prev.basePartnerId,
+          base_partner_id: allowAdminOverride ? u.base_partner_id : prev.base_partner_id,
           gpHistory: mergedGpHistory.length > 0 ? mergedGpHistory : u.gpHistory,
           claimedRewards: mergedClaimed.length > 0 ? mergedClaimed : u.claimedRewards,
           gpByPartner: mergedGpByPartner,
@@ -158,12 +161,34 @@ export async function saveHeziToSupabase(
         if (b && b.id) billingMap.set(b.id, b);
       }
       (hezi as any).billingLogs = Array.from(billingMap.values());
+
+      const existingHpLedger = Array.isArray(existingState?.payload?.hpLedger)
+        ? existingState.payload.hpLedger
+        : [];
+      const incomingHpLedger = Array.isArray((hezi as any).hpLedger)
+        ? (hezi as any).hpLedger
+        : [];
+      const hpLedgerMap = new Map<string, any>();
+      for (const h of existingHpLedger) {
+        if (h && h.id) hpLedgerMap.set(h.id, h);
+      }
+      for (const h of incomingHpLedger) {
+        if (!h || !h.id) continue;
+        const prevH = hpLedgerMap.get(h.id);
+        if (prevH && prevH.status === "revoked") {
+          hpLedgerMap.set(h.id, prevH);
+        } else {
+          hpLedgerMap.set(h.id, h);
+        }
+      }
+      (hezi as any).hpLedger = Array.from(hpLedgerMap.values());
     } catch {
       /* segue com mergedUsers */
     }
 
+    const { _allowAdminBasePartnerOverride: _ignoredFlag, ...cleanHezi } = hezi as any;
     const safePayload = {
-      ...hezi,
+      ...cleanHezi,
       users: mergedUsers,
     };
 

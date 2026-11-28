@@ -161,7 +161,11 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
   const al = S.users.filter((x) => {
     if (x.tipo !== "aluno" || x.st === "ex_aluno") return false;
     if (filterPartnerId) {
-      return x.base_partner_id === filterPartnerId && x.enrollment_status === "regular";
+      const linked =
+        x.basePartnerId === filterPartnerId || x.base_partner_id === filterPartnerId;
+      const regularOrActive =
+        x.enrollment_status === "regular" || x.st === "ativo";
+      return linked && regularOrActive;
     }
     return true;
   });
@@ -232,7 +236,43 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
   });
   const nextOvr = Math.min(99, prevOvr + cappedDelta);
 
-  const go = () => {
+  const go = async () => {
+    if (filterPartnerId) {
+      try {
+        const resp = await fetch("/api/hezi/ovr/evaluate", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            userId: u.id,
+            partnerId: filterPartnerId,
+            r,
+            nota: nt.trim() || u.nota || "",
+            cycle: ci,
+          }),
+        });
+        const data = (await resp.json().catch(() => ({}))) as {
+          ok?: boolean;
+          error?: string;
+          prevOvr?: number;
+          nextOvr?: number;
+          user?: Partial<HeziUser>;
+        };
+        if (!resp.ok || !data.ok || !data.user) {
+          S.say(`Erro ao salvar avaliação (${data.error || resp.status}).`);
+          return;
+        }
+        S.upd(u.id, data.user);
+        S.say(
+          `Avaliação salva! ${u.nome}: OVR ${data.prevOvr ?? prevOvr} → ${data.nextOvr ?? nextOvr}`,
+        );
+        setNt("");
+        return;
+      } catch {
+        S.say("Erro de conexão ao salvar avaliação no servidor.");
+        return;
+      }
+    }
+
     const nb = { ...currentBd };
     const ns = { ...previewSub };
     CATS.forEach((c) => {
@@ -259,7 +299,7 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
       nota: nt.trim() || u.nota,
     };
 
-    S.upd(id, {
+    S.upd(u.id, {
       sub: ns,
       bd: nb,
       r: { ...r },
@@ -2959,6 +2999,93 @@ function ParceirosPanel({ S }: { S: AppContextProps }) {
           />
         )}
       </div>
+
+      {(() => {
+        const pendingAudits = S.evs.filter((e) => e.auditStatus === "pending_audit");
+        if (pendingAudits.length === 0) return null;
+        return (
+          <div className="bg-[#FFFBEB] border border-[#FCD34D] rounded-2xl p-4 space-y-2.5">
+            <p className="font-extrabold text-sm text-[#92400E]">
+              🔍 Auditoria de Eventos Internos ({pendingAudits.length} pendente(s))
+            </p>
+            <p className="text-[11px] text-[#B45309]">
+              Eventos com ≥ 80% de atletas do mesmo projeto ou menos de 2 origens externas tiveram o crédito de HP bloqueado automaticamente.
+            </p>
+            <div className="space-y-2">
+              {pendingAudits.map((ev) => {
+                const prt = S.partners.find((p) => p.id === ev.partnerId);
+                return (
+                  <div
+                    key={ev.id}
+                    className="bg-white rounded-xl p-3 border border-[#FDE68A] space-y-2 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-extrabold text-[#111317]">{ev.t}</p>
+                        <p className="text-[11px] text-[#6E7381]">
+                          Parceiro: {prt?.name || ev.partnerId} · {ev.auditReason}
+                        </p>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-black uppercase">
+                        Pendente
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const resp = await fetch("/api/hezi/events/audit-resolve", {
+                            method: "POST",
+                            headers: { "content-type": "application/json" },
+                            body: JSON.stringify({ eventId: ev.id, decision: "approve_hp" }),
+                          });
+                          const data = (await resp.json().catch(() => ({}))) as any;
+                          if (resp.ok && data.ok) {
+                            useHeziPlatform.setState((st) => ({
+                              ...st,
+                              evs: st.evs.map((x) => (x.id === ev.id ? data.event : x)),
+                              hpLedger: data.hpLedger ?? st.hpLedger,
+                              users: data.users ?? st.users,
+                              lastModified: Date.now(),
+                            }));
+                            S.say(`HP liberado para "${ev.t}"!`);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-[#047857] text-white text-[11px] font-extrabold"
+                      >
+                        ✓ Aprovar HP Oficial
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const resp = await fetch("/api/hezi/events/audit-resolve", {
+                            method: "POST",
+                            headers: { "content-type": "application/json" },
+                            body: JSON.stringify({ eventId: ev.id, decision: "gp_only" }),
+                          });
+                          const data = (await resp.json().catch(() => ({}))) as any;
+                          if (resp.ok && data.ok) {
+                            useHeziPlatform.setState((st) => ({
+                              ...st,
+                              evs: st.evs.map((x) => (x.id === ev.id ? data.event : x)),
+                              users: data.users ?? st.users,
+                              lastModified: Date.now(),
+                            }));
+                            S.say(`"${ev.t}" convertido para GP apenas.`);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-[#111317] text-white text-[11px] font-extrabold"
+                      >
+                        Converter só para GP
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       <div className={C + " p-4 space-y-3"}>
         <div>
