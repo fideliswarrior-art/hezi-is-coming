@@ -5,7 +5,7 @@ import type {
   HeziUser,
 } from "@/lib/hezi/store";
 
-export type AppTab = "home" | "pelada" | "painel" | "login" | "assinante" | "rankings";
+export type AppTab = "home" | "pelada" | "painel" | "login" | "assinante" | "rankings" | "teams" | "partner_panel";
 export type StaffSubTabKey =
   | "cm"
   | "nf"
@@ -15,6 +15,7 @@ export type StaffSubTabKey =
   | "us"
   | "pa"
   | "db"
+  | "parceiros"
   | "perfil";
 
 export interface AppContextProps {

@@ -101,12 +101,13 @@ export const RED = "bg-[#FEF2F2] text-[#EF4444]";
 const btBase =
   "flex items-center justify-center gap-2 w-full text-center rounded-xl py-3.5 px-4 font-extrabold text-sm transition active:scale-95 ";
 
-export type AppTab = "home" | "pelada" | "painel" | "login" | "assinante" | "rankings";
-
 import { Cadastro, EmailVerificationModal, LoginPage, generateSixDigitCode, sanitizeUsername } from "@/components/hezi/AuthComponents";
 import { Home, Pelada } from "@/components/hezi/HomeAndEvents";
 import { Painel, RankingsPage, NotificacoesPlayerModal } from "@/components/hezi/PlayerProfile";
 import { Staff } from "@/components/hezi/AdminPanels";
+import { PartnerDashboardPage } from "@/features/partners/pages/PartnerDashboardPage";
+import { usePartnerStore } from "@/features/partners/services/partnerService";
+import { TeamsPage } from "@/features/teams/pages/TeamsPage";
 
 
 export async function compressImageFileToDataUrl(
@@ -225,7 +226,7 @@ function Chip({
   );
 }
 
-export const AVATAR_ICONS = ["🏀", "⚡", "🔥", "👑", "🎯", "🦁", "🦅", "🛡️", "🚀", "💎"];
+export const AVATAR_ICONS = ["", "", "", "", "", "", "", "", "", ""];
 
 export function Av({
   u,
@@ -297,6 +298,7 @@ export interface RegisterFormPayload {
   apelido: string;
   dataNascimento: string;
   wpp: string;
+  cpf?: string;
   instagram: string;
   email: string;
   senha: string;
@@ -465,7 +467,7 @@ function HeziSuperApp() {
         n.status === "pending",
     );
     if (alreadyPending) {
-      say("Sua solicitação já foi enviada e aguarda aprovação do Admin! ⏳");
+      say("Sua solicitação já foi enviada e aguarda aprovação do Admin! ");
       return;
     }
 
@@ -492,7 +494,7 @@ function HeziSuperApp() {
     say(
       alreadyRewarded
         ? "Solicitação de retorno enviada ao Administrador! 🏀"
-        : `Solicitação enviada ao Administrador! Ao ser aceita, você entra na fila e ganha +${pts} GP 🏀`,
+        : `Solicitação enviada ao Administrador! Ao ser aceita, você entra na ${targetEv.tp === "Treino" ? "lista" : "fila"} e ganha +${pts} GP 🏀`,
     );
   };
 
@@ -638,7 +640,7 @@ function HeziSuperApp() {
           status: "accepted",
           createdAt: nowTs,
           timeLabel: formatTimeHHMM(nowTs),
-          message: `Sua reentrada em "${targetEv.t}" foi aprovada! (Os Grind Points deste evento já foram creditados na sua primeira entrada). 🏀`,
+          message: `Sua reentrada em "${targetEv.t}" foi aprovada! (Os Grind Points deste evento já foram creditados na sua primeira entrada). `,
         });
 
         say(
@@ -693,7 +695,7 @@ function HeziSuperApp() {
       message: `${me.nome} convidou você para formar um grupo/time na fila de "${targetEv.t}".`,
     });
 
-    say(`Convite de grupo enviado para ${toUser.nome}! 🤝`);
+    say(`Convite de grupo enviado para ${toUser.nome}! `);
   };
 
   const acceptGroupInvite = (notifId: string) => {
@@ -747,7 +749,7 @@ function HeziSuperApp() {
     });
 
     say(
-      `🤝 Grupo formado! ${fromUser.nome} e ${toUser.nome} estão juntos no ${res.teamLabel}!`,
+      ` Grupo formado! ${fromUser.nome} e ${toUser.nome} estão juntos no ${res.teamLabel}!`,
     );
   };
 
@@ -768,6 +770,7 @@ function HeziSuperApp() {
       apelido: f.apelido.trim(),
       dataNascimento: f.dataNascimento,
       wpp: f.wpp.trim(),
+      cpf: f.cpf,
       instagram: f.instagram.trim(),
       email: f.email.trim().toLowerCase(),
       senha: f.senha,
@@ -822,6 +825,67 @@ function HeziSuperApp() {
     setTab("painel");
   };
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const turmaParam = params.get("turma");
+    const projetoParam = params.get("projeto");
+    if (turmaParam && turmaParam.includes(":")) {
+      try {
+        sessionStorage.setItem("hezi_pending_turma", turmaParam);
+      } catch {
+        /* ignore */
+      }
+      window.history.replaceState({}, "", window.location.pathname);
+    } else if (projetoParam) {
+      try {
+        sessionStorage.setItem("hezi_pending_turma", `${projetoParam}:projeto`);
+      } catch {
+        /* ignore */
+      }
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+
+    let pendingTurma: string | null = null;
+    try {
+      pendingTurma = sessionStorage.getItem("hezi_pending_turma");
+    } catch {
+      /* ignore */
+    }
+    if (!pendingTurma) return;
+    const [partnerId, slotId] = pendingTurma.split(":");
+    const pStore = usePartnerStore.getState();
+    const slot = (pStore.trainingSlots || []).find(
+      (sl) => sl.id === slotId && sl.partner_id === partnerId,
+    );
+    const partner = pStore.partners.find((p) => p.id === partnerId);
+    if (!partner) return;
+
+    if (me) {
+      const res = pStore.requestClassEnrollment({
+        partner_id: partnerId,
+        slot_id: slotId,
+        slot_title: slot?.title || "Turma Oficial",
+        user_id: me.id,
+        student_name: me.apelido || me.nome,
+        student_wpp: me.wpp || "",
+      });
+      try {
+        sessionStorage.removeItem("hezi_pending_turma");
+      } catch {
+        /* ignore */
+      }
+      say(
+        res.ok
+          ? `Solicitação enviada para ${partner.name}! Aguarde o professor aceitar sua entrada.`
+          : res.error || "Solicitação já enviada.",
+      );
+    } else {
+      setCad(true);
+      say(`Crie sua conta para solicitar entrada na turma de ${partner.name}!`);
+    }
+  }, [me?.id]);
+
   const S: AppContextProps = {
     users,
     evs,
@@ -845,7 +909,7 @@ function HeziSuperApp() {
           userId: String(u.id),
           name: u.nome,
         });
-        if (status.player) {
+        if (status.status !== "not-in-pelada" && status.player) {
           peladaStore.removePlayer(status.player.id);
         }
       }
@@ -877,16 +941,41 @@ function HeziSuperApp() {
     staff &&
     (tab === "pelada" || (tab === "painel" && staffSubTab === "cm"));
 
+  const isPartnerOrCoach = usePartnerStore((s) =>
+    Boolean(
+      me && s.partners.some((p) => p.user_id === me.id || p.coach_user_id === me.id),
+    ),
+  );
+  const partnerPendingNotifCount = usePartnerStore((s) => {
+    if (!me && role !== "admin") return 0;
+    const managedIds = new Set(
+      role === "admin"
+        ? s.partners.map((p) => p.id)
+        : s.partners
+            .filter((p) => p.user_id === me?.id || p.coach_user_id === me?.id)
+            .map((p) => p.id),
+    );
+    return (s.enrollmentRequests || []).filter(
+      (r) => r.status === "pendente" && managedIds.has(r.partner_id),
+    ).length;
+  });
+
+  const myClassReqCount = usePartnerStore((s) =>
+    me ? (s.enrollmentRequests || []).filter((r) => r.user_id === me.id).length : 0,
+  );
+
   const pendingNotifCount = staff
     ? notifications.filter(
         (n) => n.type === "queue_request" && n.status === "pending",
-      ).length
+      ).length + partnerPendingNotifCount
     : me
       ? notifications.filter(
           (n) =>
             n.toUserId === me.id &&
             (n.type === "group_invite" ? n.status === "pending" : true),
-        ).length
+        ).length +
+        myClassReqCount +
+        partnerPendingNotifCount
       : 0;
 
   const verifyModalUser =
@@ -899,17 +988,17 @@ function HeziSuperApp() {
       <div
         className={
           "relative w-full h-full bg-[#FBFBFC] flex flex-col overflow-hidden sm:border-x border-[#EAEBEF] transition-all duration-300 " +
-          (isWideCourtMaster ? "max-w-6xl" : "max-w-[480px]")
+          "max-w-full md:max-w-5xl lg:max-w-6xl"
         }
       >
         {/* BARRA SUPERIOR ESTILO OTE (PRETA COM LOGO HEZI + EVENTOS | MEU PERFIL | QUERO SER ASSINANTE) */}
         <header className="shrink-0 bg-black text-white">
           {(!isOnline || syncError) && (
             <div className="bg-[#EF4444] text-white text-[11px] font-extrabold text-center py-1 px-3">
-              📡 Sem conexão com o servidor — alterações salvas localmente, tentando reconectar...
+               Sem conexão com o servidor — alterações salvas localmente, tentando reconectar...
             </div>
           )}
-          <div className="flex items-center justify-between px-3.5 py-2.5 gap-2">
+          <div className="flex items-center justify-between px-3.5 md:px-6 py-2.5 md:py-3 gap-2">
             <button
               type="button"
               onClick={() => setTab("home")}
@@ -923,7 +1012,7 @@ function HeziSuperApp() {
               />
             </button>
 
-            <nav className="flex items-center gap-1.5 sm:gap-2.5 text-[10px] sm:text-xs font-extrabold uppercase tracking-wider">
+            <nav className="flex items-center gap-1.5 sm:gap-2.5 md:gap-4 text-[10px] sm:text-xs md:text-sm font-extrabold uppercase tracking-wider">
               <button
                 type="button"
                 onClick={() => {
@@ -953,6 +1042,13 @@ function HeziSuperApp() {
               >
                 RANKINGS
               </button>
+              <span className="text-white/40 select-none">|</span>
+              <a
+                href="/treinos"
+                className="ote-nav-link transition hover:text-[#FF5400] text-white"
+              >
+                TREINOS
+              </a>
               {role === "visitante" && (
                 <>
                   <span className="text-white/40 select-none">|</span>
@@ -1065,7 +1161,7 @@ function HeziSuperApp() {
                             {role === "visitante"
                               ? "Não autenticado"
                               : me?.isModerator
-                                ? "🛡️ Moderador"
+                                ? " Moderador"
                                 : role === "admin"
                                   ? "🔑 Administrador"
                                   : role === "partner"
@@ -1114,7 +1210,7 @@ function HeziSuperApp() {
                                     }}
                                     className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold text-[#E5E7EB] hover:bg-[#FF5400] hover:text-white transition text-left"
                                   >
-                                    👤 Perfil
+                                     Perfil
                                   </button>
                                   <button
                                     type="button"
@@ -1130,7 +1226,7 @@ function HeziSuperApp() {
                                     }}
                                     className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold text-[#E5E7EB] hover:bg-[#FF5400] hover:text-white transition text-left"
                                   >
-                                    🏆 Hezi Pass
+                                     Hezi Pass
                                   </button>
                                 </div>
                               )}
@@ -1145,9 +1241,36 @@ function HeziSuperApp() {
                               }}
                               className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-extrabold bg-white/5 hover:bg-[#FF5400] transition text-left"
                             >
-                              <span className="text-sm">📊</span>
+                              <span className="text-sm"></span>
                               Rankings
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAccountMenuOpen(false);
+                                setSelectedEventId(null);
+                                setTab("teams");
+                              }}
+                              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-extrabold bg-white/5 hover:bg-[#FF5400] transition text-left"
+                            >
+                              <span className="text-sm"></span>
+                              Times Oficiais
+                            </button>
+                            {(role === "partner" || role === "admin" || isPartnerOrCoach) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAccountMenuOpen(false);
+                                  setSelectedEventId(null);
+                                  setTab("partner_panel");
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-extrabold bg-[#FF5400] text-white hover:bg-[#e04b00] transition text-left"
+                              >
+                                <span className="text-sm"></span>
+                                PAINEL DO PARCEIRO
+                              </button>
+                            )}
+                                
 
                             {staff && (
                               <div className="space-y-1">
@@ -1330,6 +1453,15 @@ function HeziSuperApp() {
             <AssinantePage S={S} />
           ) : tab === "rankings" ? (
             <RankingsPage S={S} />
+          ) : tab === "teams" ? (
+            <TeamsPage currentUserId={me?.id ?? null} onBack={() => setTab("home")} />
+          ) : tab === "partner_panel" ? (
+            <PartnerDashboardPage
+              currentUserId={me?.id ?? null}
+              isAdmin={role === "admin"}
+              appContext={S}
+              onBack={() => setTab("home")}
+            />
           ) : staff ? (
             <Staff
               S={S}
@@ -1363,7 +1495,7 @@ function HeziSuperApp() {
                 verificationCode: undefined,
               });
               setVerifyModalUserId(null);
-              say("✅ E-mail confirmado com sucesso! Sua conta está ativa!");
+              say(" E-mail confirmado com sucesso! Sua conta está ativa!");
             }}
             onResendCode={() => {
               const newCode = generateSixDigitCode();

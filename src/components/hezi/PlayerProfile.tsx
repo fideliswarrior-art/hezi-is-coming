@@ -1,5 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { usePartnerStore } from "@/features/partners/services/partnerService";
+import { CATEGORY_LABELS, TIER_LABELS } from "@/features/partners/constants/hpTable";
+import type { CategoryCode } from "@/features/partners/types";
+import { useTeamStore } from "@/features/teams/services/teamService";
+import {
+  computeOfficialHpRanking,
+  type RankedEntity,
+  type RankingModalityTab,
+  type RankingPeriodFilter,
+} from "@/features/rankings/services/rankingService";
 import {
   Home as HomeIcon,
   Dribbble,
@@ -103,7 +113,7 @@ export function Pass({ u }: { u: HeziUser }) {
           Hezi Pass · Temporada 1
           {subActive && (
             <span className="text-[10px] font-black uppercase bg-[#FFF4EE] text-[#FF5400] px-2 py-0.5 rounded-full">
-              ⚡ 2x Pontos
+               2x Pontos
             </span>
           )}
         </p>
@@ -120,7 +130,7 @@ export function Pass({ u }: { u: HeziUser }) {
         acumulados ·{" "}
         {nx
           ? `faltam ${nx[0] - gpVal} GP para desbloquear o Nível ${PASS.indexOf(nx) + 1}`
-          : "Passe completo! 🏆"}
+          : "Passe completo! "}
       </p>
       {PASS.map(([h, r], i) => {
         const ok = gpVal >= h;
@@ -187,10 +197,11 @@ export function Boletim({ u }: { u: HeziUser }) {
           ? `Última avaliação: ${u.ev.d} · Ciclo ${u.ev.c}`
           : "Atleta iniciando na base 65 OVR. O professor lançará a primeira avaliação em quadra."}
       </p>
-      <div className="space-y-2">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
         {CATS.map((c) => {
           const open = o === c.k;
-          const b = bd[c.k]?.l ?? 0;
+          const catScore = sub[c.k] ?? 65;
+          const b = catScore >= 90 ? 3 : catScore >= 80 ? 2 : catScore >= 70 ? 1 : 0;
           const sCount = bd[c.k]?.s ?? 0;
           const asym =
             c.k === "ban" && Math.abs((r.dir ?? 0) - (r.esq ?? 0)) > 4;
@@ -213,7 +224,12 @@ export function Boletim({ u }: { u: HeziUser }) {
                     {c.t}
                   </p>
                   <p className="text-xs text-[#6E7381]">
-                    Badge: {BE[b]} {BN[b]} · Peso {Math.round(W[c.k] * 100)}%
+                    Badge: {BE[b]} {BN[b]}
+                    {b === 0
+                      ? " · Atinja 70 pts para desbloquear Bronze"
+                      : b === 3
+                        ? " · Nível máximo atingido!"
+                        : ` · Peso ${Math.round(W[c.k] * 100)}%`}
                   </p>
                 </div>
                 <span className="text-lg">{BE[b]}</span>
@@ -235,16 +251,22 @@ export function Boletim({ u }: { u: HeziUser }) {
                     >
                       <span className="font-medium text-[#111317]">{nm}</span>
                       <span className="n font-bold text-[#111317]">
-                        {r[k] ?? 0}/20 →{" "}
-                        <span className="text-[#FF5400]">
-                          {nano(r[k] ?? 0)} pts
-                        </span>
+                        {!u.ev ? (
+                          <span className="text-xs text-[#6E7381]">— /20 (Aguardando avaliação)</span>
+                        ) : (
+                          <>
+                            {r[k] ?? 0}/20 →{" "}
+                            <span className="text-[#FF5400]">
+                              {nano(r[k] ?? 0)} pts
+                            </span>
+                          </>
+                        )}
                       </span>
                     </div>
                   ))}
                   {asym && (
                     <div className="bg-[#FEF2F2] text-[#EF4444] text-xs font-bold rounded-lg p-3">
-                      ⚠️ Assimetria detectada:{" "}
+                       Assimetria detectada:{" "}
                       {Math.abs((r.dir ?? 0) - (r.esq ?? 0))} acertos de
                       diferença entre mão direita ({r.dir}/20) e esquerda (
                       {r.esq}/20).
@@ -268,14 +290,14 @@ export function Boletim({ u }: { u: HeziUser }) {
 
       <div className={C + " p-4 mt-3"}>
         <p className="font-extrabold text-sm mb-1 text-[#111317]">
-          📝 Recado Técnico do Professor
+           Recado Técnico do Professor
         </p>
         <p className="text-sm text-[#6E7381]">
           {u.nota || "Sem recado técnico registrado ainda."}
         </p>
       </div>
       <p className="text-center text-xs text-[#6E7381] mt-3">
-        🔒 Ficha individual privada · Ciclo de avaliação técnica Mensal.
+         Ficha individual privada · Ciclo de avaliação técnica Mensal.
       </p>
     </div>
   );
@@ -614,84 +636,202 @@ export function ProfileEditModal({
 
 export function RankingsPage({ S }: { S: AppContextProps }) {
   const u = S.me;
-  const [viewingUser, setViewingUser] = useState<HeziUser | null>(null);
+  const partnerList = usePartnerStore((s) => s.partners);
+  const { hpLedger, subEvents, circuits, registrations, matches } = usePartnerStore();
+  const { teams, rosterMembers } = useTeamStore();
 
-  const rankedUsers = [...S.users].sort((a, b) => {
-    const diff = (b.hp ?? 0) - (a.hp ?? 0);
-    if (diff !== 0) return diff;
-    return a.nome.localeCompare(b.nome, "pt-BR");
-  });
-  const myRank = rankedUsers.findIndex((x) => x.id === u?.id) + 1;
+  const [modalityTab, setModalityTab] = useState<RankingModalityTab>("all_around");
+  const [teamFilter, setTeamFilter] = useState<"3x3" | "5x5">("3x3");
+  const [period, setPeriod] = useState<RankingPeriodFilter>("current_season");
+  const [category, setCategory] = useState<CategoryCode | "all">("all");
+  const [selectedEntity, setSelectedEntity] = useState<RankedEntity | null>(null);
 
-  if (viewingUser) {
-    const targetSub = viewingUser.sub || baseSub;
-    const targetOvr = ovr(targetSub);
-    const targetRank = rankedUsers.findIndex((x) => x.id === viewingUser.id) + 1;
-    const displayNick =
-      viewingUser.apelido?.trim() || viewingUser.nome.split(" ")[0];
+  const userById = useMemo(() => new Map(S.users.map((usr) => [usr.id, usr])), [S.users]);
+  const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
+  const subEventById = useMemo(() => new Map(subEvents.map((s) => [s.id, s])), [subEvents]);
+  const circuitById = useMemo(() => new Map(circuits.map((c) => [c.id, c])), [circuits]);
+
+  const ranked = useMemo(() => {
+    return computeOfficialHpRanking({
+      ledger: hpLedger,
+      modalityTab,
+      teamFilter,
+      period,
+      category,
+      resolveName: (userId, teamId, fallback) => {
+        if (teamId) return teamById.get(teamId)?.name || fallback || "Time Oficial";
+        if (userId) {
+          const usr = userById.get(userId);
+          return usr ? usr.apelido?.trim() || usr.nome.split(" ")[0] : fallback || `Atleta #${userId}`;
+        }
+        return fallback || "Competidor";
+      },
+    });
+  }, [hpLedger, modalityTab, teamFilter, period, category, userById, teamById]);
+
+  const myRank = u ? ranked.findIndex((r) => r.user_id === u.id) + 1 : 0;
+
+  if (selectedEntity) {
+    const matchedUser = selectedEntity.user_id ? userById.get(selectedEntity.user_id) || null : null;
+    const targetRank = ranked.findIndex((r) => r.key === selectedEntity.key) + 1;
 
     return (
       <div className="p-3 sm:p-4 space-y-3">
         <div className="flex items-center justify-between">
           <button
             type="button"
-            onClick={() => setViewingUser(null)}
+            onClick={() => setSelectedEntity(null)}
             className="text-xs font-extrabold text-[#FF5400] hover:underline"
           >
-            ← Voltar ao Ranking
+            ← Voltar ao Ranking Oficial
           </button>
           <span className="text-[11px] font-extrabold text-[#6E7381]">
-            Posição #{targetRank}
+            Posição #{targetRank > 0 ? targetRank : "—"}
           </span>
         </div>
 
         <div className={C + " p-4 space-y-3"}>
           <div className="flex items-center gap-3">
-            <Av u={viewingUser} s="w-16 h-16 text-xl" />
+            {matchedUser ? (
+              <Av u={matchedUser} s="w-14 h-14 text-lg" />
+            ) : (
+              <div className="w-14 h-14 rounded-2xl bg-[#FFF4EE] border border-[#FF5400]/30 flex items-center justify-center font-black text-[#FF5400] text-lg">
+                {selectedEntity.display_name.slice(0, 2).toUpperCase()}
+              </div>
+            )}
             <div className="flex-1 min-w-0">
               <p className="font-extrabold text-base text-[#111317] truncate">
-                {displayNick}
+                {selectedEntity.display_name}
               </p>
-              {viewingUser.instagram && (
-                <p className="text-xs font-bold text-[#6E7381] truncate mt-0.5">
-                  📷 {viewingUser.instagram}
-                </p>
-              )}
+              <p className="text-[11px] font-bold text-[#6E7381]">
+                {selectedEntity.titles_count} título(s) · {selectedEntity.real_wins}V-{selectedEntity.real_losses}D ({(selectedEntity.win_rate * 100).toFixed(0)}%) · {selectedEntity.stages_played} etapa(s)
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="n font-black text-xl text-[#FF5400]">{selectedEntity.total_hp}</p>
+              <p className="text-[10px] font-extrabold uppercase text-[#6E7381]">HP Oficial</p>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-[#EAEBEF]">
-            <div className="bg-[#F4F5F7] rounded-xl p-2.5 text-center">
-              <p className="text-[10px] font-extrabold uppercase text-[#6E7381]">
-                Grind Points
-              </p>
-              <p className="n font-extrabold text-lg text-[#10B981]">
-                {viewingUser.gp ?? 0}
-              </p>
-            </div>
-            <div className="bg-[#F4F5F7] rounded-xl p-2.5 text-center">
-              <p className="text-[10px] font-extrabold uppercase text-[#6E7381]">
-                Hezi Points
-              </p>
-              <p className="n font-extrabold text-lg text-[#FF5400]">
-                {viewingUser.hp ?? 0}
-              </p>
-            </div>
-            <div className="bg-[#F4F5F7] rounded-xl p-2.5 text-center">
-              <p className="text-[10px] font-extrabold uppercase text-[#6E7381]">
-                Overall
-              </p>
-              <p className="n font-extrabold text-lg text-[#111317]">
-                {targetOvr}
-              </p>
-            </div>
-            <div className="bg-[#F4F5F7] rounded-xl p-2.5 text-center">
-              <p className="text-[10px] font-extrabold uppercase text-[#6E7381]">
-                Ofensiva
-              </p>
-              <p className="n font-extrabold text-lg text-[#111317]">
-                🔥 {viewingUser.st === "ex_aluno" ? 0 : (viewingUser.of ?? 0)}
-              </p>
+          {matchedUser && (() => {
+            const targetOvr = ovr(matchedUser.sub || baseSub);
+            const activeTeams = rosterMembers
+              .filter((m) => m.user_id === matchedUser.id && m.is_active)
+              .map((m) => teamById.get(m.team_id))
+              .filter((t): t is NonNullable<typeof t> => Boolean(t));
+            return (
+              <div className="space-y-3 pt-2 border-t border-[#EAEBEF]">
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="bg-[#F4F5F7] rounded-xl p-2.5 text-center">
+                    <p className="text-[10px] font-extrabold uppercase text-[#6E7381]">Overall</p>
+                    <p className="n font-extrabold text-lg text-[#111317]">{targetOvr}</p>
+                  </div>
+                  <div className="bg-[#F4F5F7] rounded-xl p-2.5 text-center">
+                    <p className="text-[10px] font-extrabold uppercase text-[#6E7381]">Grind Points</p>
+                    <p className="n font-extrabold text-lg text-[#10B981]">{matchedUser.gp ?? 0}</p>
+                  </div>
+                  <div className="bg-[#F4F5F7] rounded-xl p-2.5 text-center">
+                    <p className="text-[10px] font-extrabold uppercase text-[#6E7381]">Ofensiva</p>
+                    <p className="n font-extrabold text-lg text-[#111317]">{matchedUser.st === "ex_aluno" ? 0 : (matchedUser.of ?? 0)}</p>
+                  </div>
+                </div>
+                {activeTeams.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeTeams.map((t) => (
+                      <span
+                        key={t.id}
+                        className="px-2.5 py-1 rounded-lg bg-[#111317] text-white text-[11px] font-extrabold"
+                      >
+                        Time Oficial ({t.modality}): {t.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <RadarHabilidades u={matchedUser} selectedKey="" onSelectCat={() => {}} />
+              </div>
+            );
+          })()}
+
+          {(() => {
+            const entityRegIds = new Set(
+              registrations
+                .filter((r) =>
+                  selectedEntity.team_id
+                    ? r.team_id === selectedEntity.team_id
+                    : r.user_id === selectedEntity.user_id,
+                )
+                .map((r) => r.id),
+            );
+            const entityMatches = matches.filter(
+              (m) =>
+                m.status === "finalizado" &&
+                (entityRegIds.has(m.player_a_id) ||
+                  (m.player_b_id ? entityRegIds.has(m.player_b_id) : false)),
+            );
+            if (entityMatches.length === 0) return null;
+            const regMap = new Map(registrations.map((r) => [r.id, r.participant_name]));
+            return (
+              <div className="pt-3 border-t border-[#EAEBEF] space-y-2">
+                <h3 className="text-xs font-black uppercase text-[#111317]">
+                  Histórico de Partidas Oficiais ({entityMatches.length})
+                </h3>
+                <div className="space-y-1.5">
+                  {entityMatches.slice(0, 10).map((m) => {
+                    const won = entityRegIds.has(m.winner_id || "");
+                    return (
+                      <div
+                        key={m.id}
+                        className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] text-xs"
+                      >
+                        <span className="font-bold text-[#111317] truncate">
+                          {m.round_name}: {regMap.get(m.player_a_id) || "A"} {m.score_a} × {m.score_b}{" "}
+                          {m.player_b_id ? regMap.get(m.player_b_id) || "B" : "BYE"}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase shrink-0 ${
+                            won ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-700"
+                          }`}
+                        >
+                          {won ? "Vitória" : "Derrota"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          <div className="pt-3 border-t border-[#EAEBEF] space-y-2">
+            <h3 className="text-xs font-black uppercase text-[#111317]">
+              Extrato Oficial de Hezi Points (hp_ledger)
+            </h3>
+            <div className="space-y-2">
+              {selectedEntity.entries.map((entry) => {
+                const stage = subEventById.get(entry.sub_event_id);
+                const circuit = circuitById.get(entry.circuit_id);
+                return (
+                  <div
+                    key={entry.id}
+                    className="p-3 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <p className="font-extrabold text-[#111317]">
+                        {stage?.title || entry.sub_event_title || "Etapa"} · {entry.final_placement}º lugar
+                      </p>
+                      <p className="text-[11px] text-[#6E7381]">
+                        {circuit?.title || entry.circuit_title || "Circuito"} · {entry.modality} · {TIER_LABELS[entry.effective_tier]}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="n font-black text-sm text-[#FF5400]">+{entry.total_hp} HP</p>
+                      <p className="text-[10px] text-[#6E7381]">
+                        Base {entry.placement_hp} + {entry.win_bonus_hp} ({entry.real_wins_count}V)
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -704,86 +844,157 @@ export function RankingsPage({ S }: { S: AppContextProps }) {
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 className="font-extrabold text-base text-[#111317]">
-            🏆 Ranking Hezi Points (HP)
+             Ranking Hezi Points (HP)
           </h2>
           <p className="text-[11px] text-[#6E7381]">
-            {rankedUsers.length} usuários · Competitivo (Torneios)
+            Extrato Oficial (hp_ledger) · Competitivo (Torneios)
             {myRank > 0 ? ` · Sua posição: #${myRank}` : ""}
           </p>
         </div>
-        {S.role === "admin" && (
-          <button
-            type="button"
-            onClick={() => {
-              if (
-                !window.confirm(
-                  "Zerar os Hezi Points (HP) de TODOS os usuários para iniciar a temporada competitiva?"
-                )
-              )
-                return;
-              S.users.forEach((usr) => {
-                if ((usr.hp ?? 0) !== 0 || (usr.hpHistory && usr.hpHistory.length > 0)) {
-                  S.upd(usr.id, { hp: 0, hpHistory: [] });
-                }
-              });
-              S.say("Hezi Points (HP) zerados para todos os usuários!");
-            }}
-            className="text-[11px] font-extrabold text-[#EF4444] bg-[#FEF2F2] hover:bg-[#FEE2E2] px-2.5 py-1 rounded-lg shrink-0 transition"
-          >
-            Zerar HP
-          </button>
-        )}
       </div>
 
-      <div className="space-y-2">
-        {rankedUsers.map((item, idx) => {
-          const pos = idx + 1;
-          const isMe = item.id === u?.id;
-          const medal =
-            pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : `#${pos}`;
-          const nick = item.apelido?.trim() || item.nome.split(" ")[0];
-          return (
-            <button
-              type="button"
-              key={item.id}
-              onClick={() => setViewingUser(item)}
-              className={`w-full text-left flex items-center gap-2.5 p-2.5 rounded-2xl border transition hover:border-[#FF5400] ${
-                isMe
-                  ? "bg-[#FFF4EE] border-[#FF5400] shadow-xs"
-                  : "bg-white border-[#EAEBEF]"
-              }`}
-            >
-              <div className="w-8 text-center font-extrabold text-sm shrink-0 text-[#111317]">
-                {medal}
-              </div>
-              <Av u={item} s="w-9 h-9 text-xs" />
-              <div className="flex-1 min-w-0">
-                <p className="font-extrabold text-xs text-[#111317] truncate">
-                  {nick}
-                  {isMe && (
-                    <span className="ml-1.5 text-[10px] text-[#FF5400]">
-                      (Você)
-                    </span>
-                  )}
-                </p>
-                {item.instagram && (
-                  <p className="text-[11px] text-[#6E7381] truncate">
-                    📷 {item.instagram}
-                  </p>
-                )}
-              </div>
-              <div className="text-right shrink-0">
-                <span className="n font-extrabold text-sm text-[#FF5400]">
-                  {item.hp ?? 0}
-                </span>
-                <span className="block text-[10px] font-bold text-[#6E7381]">
-                  HP
-                </span>
-              </div>
-            </button>
-          );
-        })}
+      {/* Modality Tabs */}
+      <div className="flex flex-wrap gap-1.5">
+        {(
+          [
+            { id: "all_around", label: "Geral (All-Around)" },
+            { id: "1x1", label: "1x1" },
+            { id: "3x3", label: "3x3" },
+            { id: "5x5", label: "5x5" },
+            { id: "teams", label: "Times" },
+          ] as const
+        ).map((t) => (
+          <button
+            type="button"
+            key={t.id}
+            onClick={() => setModalityTab(t.id)}
+            className={`px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${
+              modalityTab === t.id
+                ? "bg-[#111317] text-white border-[#111317]"
+                : "bg-white text-[#6E7381] border-[#EAEBEF] hover:text-[#111317]"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
+
+      {/* Filters Row */}
+      <div className="flex flex-wrap items-center gap-2">
+        {modalityTab === "teams" && (
+          <div className="flex rounded-xl border border-[#EAEBEF] bg-white p-0.5">
+            {(["3x3", "5x5"] as const).map((tf) => (
+              <button
+                type="button"
+                key={tf}
+                onClick={() => setTeamFilter(tf)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-black ${
+                  teamFilter === tf ? "bg-[#FF5400] text-white" : "text-[#6E7381]"
+                }`}
+              >
+                Times {tf}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <select
+          value={period}
+          onChange={(e) => setPeriod(e.target.value as RankingPeriodFilter)}
+          className="px-2.5 py-1.5 rounded-xl border border-[#EAEBEF] bg-white text-[11px] font-bold text-[#111317]"
+        >
+          <option value="current_season">Temporada Atual ({new Date().getFullYear()})</option>
+          <option value="previous_years">Anos Anteriores</option>
+          <option value="all_time">Histórico Geral (All-Time)</option>
+        </select>
+
+        <select
+          value={category}
+          onChange={(e) => setCategory(e.target.value as CategoryCode | "all")}
+          className="px-2.5 py-1.5 rounded-xl border border-[#EAEBEF] bg-white text-[11px] font-bold text-[#111317]"
+        >
+          <option value="all">Todas Categorias</option>
+          {Object.entries(CATEGORY_LABELS).map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {ranked.length === 0 ? (
+        <div className={C + " p-6 text-center space-y-1"}>
+          <p className="text-sm font-extrabold text-[#111317]">
+            Nenhum lançamento oficial nesta categoria/período
+          </p>
+          <p className="text-xs text-[#6E7381]">
+            Assim que uma etapa for homologada pela HEZI, os Hezi Points aparecerão aqui.
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {ranked.map((item, idx) => {
+            const pos = idx + 1;
+            const isMe = u && item.user_id === u.id;
+            const posLabel = `#${pos}`;
+            const posColor =
+              pos === 1
+                ? "text-[#FF5400]"
+                : pos === 2
+                  ? "text-[#4B5563]"
+                  : pos === 3
+                    ? "text-[#B45309]"
+                    : "text-[#111317]";
+            const matchedUser = item.user_id ? userById.get(item.user_id) || null : null;
+
+            return (
+              <button
+                type="button"
+                key={item.key}
+                onClick={() => setSelectedEntity(item)}
+                className={`w-full text-left flex items-center gap-2.5 p-2.5 rounded-2xl border transition hover:border-[#FF5400] ${
+                  isMe
+                    ? "bg-[#FFF4EE] border-[#FF5400] shadow-xs"
+                    : "bg-white border-[#EAEBEF]"
+                }`}
+              >
+                <div className={`w-8 text-center font-extrabold text-sm shrink-0 ${posColor}`}>
+                  {posLabel}
+                </div>
+                {matchedUser ? (
+                  <Av u={matchedUser} s="w-9 h-9 text-xs" />
+                ) : (
+                  <div className="w-9 h-9 rounded-full bg-[#FFF4EE] border border-[#FF5400]/30 flex items-center justify-center font-black text-xs text-[#FF5400] shrink-0">
+                    {item.display_name.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div className="flex-1 min-w-0">
+                  <p className="font-extrabold text-xs text-[#111317] truncate">
+                    {item.display_name}
+                    {isMe && (
+                      <span className="ml-1.5 text-[10px] text-[#FF5400]">
+                        (Você)
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-[11px] text-[#6E7381] truncate">
+                    {item.titles_count} {item.titles_count === 1 ? "título" : "títulos"} · {item.real_wins}V-{item.real_losses}D · Saldo{" "}
+                    {item.avg_point_diff >= 0 ? `+${item.avg_point_diff.toFixed(1)}` : item.avg_point_diff.toFixed(1)}
+                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <span className="n font-extrabold text-sm text-[#FF5400]">
+                    {item.total_hp}
+                  </span>
+                  <span className="block text-[10px] font-bold text-[#6E7381]">
+                    HP
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -796,6 +1007,7 @@ export function Painel({
   initialSubTab?: "perfil" | "pass";
 }) {
   const u = S.me;
+  const partnerList = usePartnerStore((s) => s.partners);
   const [editOpen, setEditOpen] = useState(false);
   const [subTab, setSubTab] = useState<"perfil" | "pass">(initialSubTab);
 
@@ -838,7 +1050,7 @@ export function Painel({
       <div className="p-3 sm:p-4 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-extrabold text-base text-[#111317]">
-            🏆 Hezi Pass · Progresso
+             Hezi Pass · Progresso
           </h2>
           <button
             type="button"
@@ -861,7 +1073,7 @@ export function Painel({
             <div className={C + " p-4 space-y-2.5"}>
               <div>
                 <p className="font-extrabold text-sm text-[#111317]">
-                  🔥 Grind Points
+                   Grind Points
                 </p>
                 <p className="text-[11px] text-[#6E7381]">
                   Líderes da temporada · Sua posição: #{myGrindRank} ({u.gp ?? 0} GP)
@@ -872,7 +1084,7 @@ export function Painel({
                   const pos = idx + 1;
                   const isMe = item.id === u.id;
                   const medal =
-                    pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : `#${pos}`;
+                    pos === 1 ? "" : pos === 2 ? "" : pos === 3 ? "" : `#${pos}`;
                   const nick = item.apelido?.trim() || (item.nome || "Atleta").split(" ")[0];
                   return (
                     <div
@@ -924,7 +1136,7 @@ export function Painel({
                       </span>
                     )}
                     <span className="block text-[10px] text-[#6E7381]">
-                      {new Date(h.date).toLocaleString("pt-BR")}
+                      {Number.isNaN(new Date(h.date).getTime()) ? h.date : new Date(h.date).toLocaleString("pt-BR")}
                     </span>
                   </div>
                   <span className="font-extrabold text-[#10B981]">+{h.amount} GP</span>
@@ -950,7 +1162,7 @@ export function Painel({
           <div className="bg-[#FFF4EE] border border-[#FF5400]/40 rounded-2xl p-3.5 flex items-center justify-between gap-2">
             <div>
               <p className="text-xs font-extrabold text-[#FF5400]">
-                📩 Confirmação de E-mail Pendente
+                 Confirmação de E-mail Pendente
               </p>
               <p className="text-xs text-[#6E7381]">
                 Confirme o código enviado para {u.email} para ativar totalmente sua conta.
@@ -977,6 +1189,7 @@ export function Painel({
                 u.username ? `@${u.username}` : null,
                 u.apelido,
                 u.instagram,
+                u.class_label,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -992,6 +1205,64 @@ export function Painel({
             <Settings className="w-5 h-5 text-[#111317]" />
           </button>
         </div>
+
+        {(() => {
+          const basePartner = u.base_partner_id
+            ? partnerList.find((p) => p.id === u.base_partner_id)
+            : null;
+          if (!basePartner) {
+            return (
+              <a
+                href="/treinos"
+                className={C + " p-3.5 flex items-center justify-between gap-3 hover:border-[#FF5400] transition"}
+              >
+                <div>
+                  <p className="text-[11px] font-extrabold uppercase text-[#6E7381]">
+                    Meu Projeto / Escola Base
+                  </p>
+                  <p className="text-xs font-bold text-[#111317] mt-0.5">
+                    Nenhum centro de treino vinculado · Ver quadras qualificadas em /treinos
+                  </p>
+                </div>
+                <span className="text-xs font-extrabold text-[#FF5400] shrink-0">Ver mapa →</span>
+              </a>
+            );
+          }
+          const isRegular = u.enrollment_status === "regular";
+          return (
+            <div className={C + " p-4 space-y-2"}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-extrabold uppercase text-[#6E7381]">
+                  Meu Projeto / Escola Base
+                </p>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                    isRegular
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  {isRegular ? "Matrícula Regular" : "Matrícula Pendente"}
+                </span>
+              </div>
+              <p className="font-extrabold text-sm text-[#111317]">{basePartner.name}</p>
+              <p className="text-xs text-[#6E7381]">
+                {basePartner.address || "Endereço não informado"}
+                {basePartner.coach_display_name ? ` · Prof. ${basePartner.coach_display_name}` : ""}
+              </p>
+              {basePartner.training_schedule_summary && (
+                <p className="text-xs font-bold text-[#FF5400]">
+                  {basePartner.training_schedule_summary}
+                </p>
+              )}
+              {!isRegular && (
+                <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-semibold">
+                  O multiplicador 2x GP e novas atualizações de OVR estão pausados até a regularização, mas sua inscrição em torneios na aba EVENTOS segue 100% liberada.
+                </p>
+              )}
+            </div>
+          );
+        })()}
 
         {editOpen && (
           <ProfileEditModal
@@ -1019,7 +1290,7 @@ export function Painel({
         <div className="bg-[#FFF4EE] border border-[#FF5400]/40 rounded-2xl p-3.5 flex items-center justify-between gap-2">
           <div>
             <p className="text-xs font-extrabold text-[#FF5400]">
-              📩 Confirmação de E-mail Pendente
+               Confirmação de E-mail Pendente
             </p>
             <p className="text-xs text-[#6E7381]">
               Confirme o código enviado para {u.email} para ativar totalmente sua conta.
@@ -1047,11 +1318,11 @@ export function Painel({
             </p>
             <div className="flex flex-wrap gap-1.5">
               {isPaymentPending ? (
-                <Chip c={RED}>🔴 Mensalidade Pendente</Chip>
+                <Chip c={RED}> Mensalidade Pendente</Chip>
               ) : (
-                <Chip c={GRN}>🟢 Matrícula Regular</Chip>
+                <Chip c={GRN}> Matrícula Regular</Chip>
               )}
-              <Chip c="bg-[#FFF4EE] text-[#FF5400]">⚡ 2x GP Ativo</Chip>
+              <Chip c="bg-[#FFF4EE] text-[#FF5400]"> 2x GP Ativo</Chip>
             </div>
           </div>
           <button
@@ -1116,6 +1387,21 @@ export function NotificacoesPlayerModal({
   close: () => void;
 }) {
   const myId = S.me?.id;
+  const {
+    enrollmentRequests = [],
+    partners = [],
+    approveClassEnrollment,
+    rejectClassEnrollment,
+  } = usePartnerStore();
+  const managedPartnerIds = new Set(
+    partners
+      .filter((p) => p.user_id === myId || p.coach_user_id === myId)
+      .map((p) => p.id),
+  );
+  const partnerIncomingRequests = enrollmentRequests.filter(
+    (r) => r.status === "pendente" && managedPartnerIds.has(r.partner_id),
+  );
+  const myClassRequests = enrollmentRequests.filter((r) => r.user_id === myId);
   const myNotifs = S.notifications.filter(
     (n) =>
       (n.toUserId !== undefined && n.toUserId === myId) ||
@@ -1142,13 +1428,97 @@ export function NotificacoesPlayerModal({
           </button>
         </div>
 
-        {myNotifs.length === 0 ? (
+        {myNotifs.length === 0 &&
+        myClassRequests.length === 0 &&
+        partnerIncomingRequests.length === 0 ? (
           <p className="text-xs text-[#6E7381] py-6 text-center">
             Você ainda não possui notificações. Convites de grupo na fila e
             confirmações de entrada aparecerão aqui com horário.
           </p>
         ) : (
           <div className="space-y-2.5">
+            {partnerIncomingRequests.map((req) => {
+              const proj = partners.find((p) => p.id === req.partner_id);
+              return (
+                <div
+                  key={`pin-${req.id}`}
+                  className="bg-[#FFF4EE] border-2 border-[#FF5400]/40 rounded-2xl p-3.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold uppercase text-[#FF5400]">
+                      Novo Aluno · {proj?.name || "Projeto"}
+                    </span>
+                    <span className="n text-[11px] font-bold text-[#6E7381]">
+                      {new Date(req.created_at).toLocaleString("pt-BR")}
+                    </span>
+                  </div>
+                  <p className="text-xs font-semibold text-[#111317]">
+                    <strong>{req.student_name}</strong> ({req.student_wpp || "sem WhatsApp"}) solicitou entrada em{" "}
+                    <strong>{req.slot_title}</strong>.
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = approveClassEnrollment(req.id);
+                        S.say(res.ok ? `${req.student_name} aceito no projeto!` : res.error || "Erro");
+                      }}
+                      className="rounded-xl bg-[#10B981] text-white text-xs font-extrabold py-2 px-3"
+                    >
+                      Aceitar Aluno
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        rejectClassEnrollment(req.id);
+                        S.say("Solicitação recusada.");
+                      }}
+                      className="rounded-xl bg-white border border-[#EAEBEF] text-[#EF4444] text-xs font-extrabold py-2 px-3"
+                    >
+                      Recusar
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+            {myClassRequests.map((req) => {
+              const proj = partners.find((p) => p.id === req.partner_id);
+              return (
+                <div
+                  key={req.id}
+                  className="bg-[#FFF4EE] border border-[#FF5400]/30 rounded-2xl p-3.5 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold uppercase text-[#FF5400]">
+                      Solicitação de Entrada na Turma
+                    </span>
+                    <span className="n text-[11px] font-bold text-[#6E7381]">
+                      {new Date(req.created_at).toLocaleString("pt-BR")}
+                    </span>
+                  </div>
+                  <p className="text-xs font-semibold text-[#111317]">
+                    Você enviou um pedido para entrar em{" "}
+                    <strong>{proj?.name || "Projeto Parceiro"}</strong> (Turma:{" "}
+                    <strong>{req.slot_title}</strong>).
+                  </p>
+                  <span
+                    className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                      req.status === "aprovado"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : req.status === "recusado"
+                          ? "bg-red-100 text-red-700"
+                          : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {req.status === "aprovado"
+                      ? "Aprovado pelo professor"
+                      : req.status === "recusado"
+                        ? "Recusado"
+                        : "Pedido enviado · Aguardando professor"}
+                  </span>
+                </div>
+              );
+            })}
             {myNotifs.map((n) => (
               <div
                 key={n.id}
@@ -1157,14 +1527,14 @@ export function NotificacoesPlayerModal({
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-extrabold uppercase text-[#FF5400]">
                     {n.type === "group_invite"
-                      ? "👥 Convite para Grupo na Fila"
+                      ? " Convite para Grupo na Fila"
                       : n.type === "queue_request"
-                        ? "🏀 Solicitação de Fila"
-                        : "⚡ Aviso Hezi"}
+                        ? " Solicitação de Fila"
+                        : " Aviso Hezi"}
                   </span>
                   <div className="flex items-center gap-2">
                     <span className="n text-[11px] font-bold text-[#6E7381]">
-                      🕒{" "}
+                      {" "}
                       {n.createdAt
                         ? new Date(n.createdAt).toLocaleString("pt-BR")
                         : n.timeLabel}

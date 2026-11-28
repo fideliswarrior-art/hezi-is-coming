@@ -1,5 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { usePartnerStore } from "@/features/partners/services/partnerService";
+import { MODALITY_LABELS, TIER_LABELS } from "@/features/partners/constants/hpTable";
 import { useEffect, useState } from "react";
+import { HomePartnerBanner } from "@/features/partners/components/HomePartnerBanner";
+import { TodayTrainingCard } from "@/features/partners/components/TodayTrainingCard";
 import {
   Home as HomeIcon,
   Dribbble,
@@ -91,13 +95,14 @@ import { Av, SHIRT_FRONT_IMG, SHIRT_BACK_IMG } from "@/routes/index";
 export function Home({ S }: { S: AppContextProps }) {
   useTick(15000);
   const peladaStore = usePelada();
+  const { circuits: partnerCircuits, subEvents: partnerSubEvents, partners } = usePartnerStore();
   const rollingEvents = S.evs.filter((ev) => isEventRollingNow(ev, new Date()));
 
   return (
     <div className="p-4 space-y-6">
       {/* Hero */}
       <div className={C + " p-6"}>
-        <img src={LOGO} className="h-14 invert mb-2 object-contain" alt="HEZI FAM®" />
+        <img src={LOGO} className="h-14 invert mb-2 object-contain" alt="HEZI FAM" />
         <h1 className="font-extrabold text-4xl leading-tight tracking-tight text-[#111317]">
           Moving the game.
         </h1>
@@ -105,7 +110,7 @@ export function Home({ S }: { S: AppContextProps }) {
           Cadastre-se e participe do Hezi Pass para ganhar prêmios, entrar na fila pelo celular
         </p>
         <div className="grid grid-cols-2 gap-3">
-          <Btn onClick={() => S.setTab("pelada")} c={OB}>
+          <Btn onClick={() => { S.setSelectedEventId(null); S.setTab("pelada"); }} c={OB}>
             Jogar
           </Btn>
           <Btn onClick={S.goMeuPerfil} c="bg-[#111317] text-white">
@@ -113,6 +118,12 @@ export function Home({ S }: { S: AppContextProps }) {
           </Btn>
         </div>
       </div>
+
+      {/* Treino Hoje (Prioritário) */}
+      <TodayTrainingCard me={S.me} />
+
+      {/* Circuitos Licenciados Fixados na Home */}
+      <HomePartnerBanner />
 
       {/* Destaque "Está rolando" (exibido a partir de 30 minutos antes do horário do evento) */}
       {rollingEvents.length > 0 && (
@@ -171,13 +182,13 @@ export function Home({ S }: { S: AppContextProps }) {
                     {ev.t}
                   </h3>
                   <p className="text-xs text-[#6E7381] mt-0.5">
-                    📅 {ev.q} · 📍 {ev.l}
+                     {ev.q} · {ev.l}
                   </p>
                 </div>
 
                 {ev.r && (
                   <p className="text-xs bg-white/90 border border-[#EAEBEF] rounded-lg px-2.5 py-1.5 text-[#111317] font-medium">
-                    📋 {ev.r}
+                     {ev.r}
                   </p>
                 )}
 
@@ -239,7 +250,7 @@ export function Home({ S }: { S: AppContextProps }) {
       <div className={C + " p-4 flex items-center justify-between gap-3"}>
         <div className="min-w-0">
           <p className="font-extrabold text-sm text-[#111317]">
-            Atendimento Oficial HEZI FAM®
+            Atendimento Oficial HEZI FAM
           </p>
           <p className="text-xs text-[#6E7381]">
             Dúvidas sobre eventos, treinos ou reservas? Fale diretamente com nossa equipe no WhatsApp oficial.
@@ -268,6 +279,7 @@ export function formatClockMs(ms: number) {
 
 export function Pelada({ S }: { S: AppContextProps }) {
   const peladaStore = usePelada();
+  const { circuits: partnerCircuits, subEvents: partnerSubEvents, partners } = usePartnerStore();
   useTick();
 
   const { selectedEventId, setSelectedEventId } = S;
@@ -315,6 +327,14 @@ export function Pelada({ S }: { S: AppContextProps }) {
     );
   }
 
+  const availablePartnerStages = partnerSubEvents
+    .filter((st) => st.status === "inscricoes_abertas" || st.status === "em_andamento")
+    .map((st) => {
+      const circuit = partnerCircuits.find((c) => c.id === st.circuit_id);
+      const partner = partners.find((p) => p.id === st.partner_id);
+      return circuit && circuit.status !== "encerrado" ? { stage: st, circuit, partner } : null;
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
   // 1) LISTA DE EVENTOS DISPONÍVEIS (quando nenhum evento foi clicado ainda)
   if (!selectedEvent) {
     return (
@@ -330,7 +350,9 @@ export function Pelada({ S }: { S: AppContextProps }) {
           </div>
         </div>
 
-        {S.evs.length === 0 ? (
+        <TodayTrainingCard me={S.me} />
+
+        {S.evs.length === 0 && availablePartnerStages.length === 0 ? (
           <div className={C + " p-6 text-center space-y-2"}>
             <p className="font-extrabold text-base text-[#111317]">
               Nenhum evento disponível no momento
@@ -340,7 +362,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
             </p>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {S.evs.map((ev) => {
               const evPelada = peladaStore.getEventPelada(ev.id);
               const evWaitingPlayers = evPelada.queue.reduce((acc, entry) => {
@@ -377,7 +399,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
                         {orgName}
                       </span>
                       {rolling && (
-                        <Chip c="bg-[#EF4444] text-white">🔥 Está rolando</Chip>
+                        <Chip c="bg-[#EF4444] text-white"> Está rolando</Chip>
                       )}
                     </div>
                     <Chip c="bg-[#F4F5F7] text-[#111317]">
@@ -390,23 +412,57 @@ export function Pelada({ S }: { S: AppContextProps }) {
                       {ev.t}
                     </h3>
                     <p className="text-xs text-[#6E7381] mt-0.5">
-                      📅 {ev.q} · 📍 {ev.l}
+                       {ev.q} · {ev.l}
                     </p>
                   </div>
 
                   {ev.r && (
                     <p className="text-xs bg-[#F4F5F7] rounded-lg px-2.5 py-1.5 text-[#111317] font-medium">
-                      📋 {ev.r}
+                       {ev.r}
                     </p>
                   )}
 
                   <div className="pt-1 flex items-center justify-between text-xs font-extrabold text-[#FF5400]">
                     <span>Abrir evento e ver fila</span>
+          </div>
                     <span>→</span>
-                  </div>
                 </button>
               );
             })}
+
+            {availablePartnerStages.map(({ stage, circuit, partner }) => (
+              <Link
+                key={stage.id}
+                to="/circuito/$slug"
+                params={{ slug: circuit.slug }}
+                className={
+                  C +
+                  " w-full p-4 text-left border-l-4 border-l-[#111317] hover:border-[#FF5400] transition active:scale-[0.99] space-y-2.5 block"
+                }
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#FF5400]">
+                      {MODALITY_LABELS[circuit.modality]} · {TIER_LABELS[circuit.sanction_tier]}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-extrabold uppercase">
+                      {stage.status === "em_andamento" ? "Em andamento" : "Inscrições abertas"}
+                    </span>
+                  </div>
+                </div>
+                <p className="font-extrabold text-base text-[#111317] leading-snug">
+                  {stage.title}
+                </p>
+                <p className="text-xs text-[#6E7381]">
+                  {circuit.title} {partner ? `· ${partner.name}` : ""} ·{" "}
+                  {new Date(stage.start_date).toLocaleDateString("pt-BR")} · {stage.location}
+                </p>
+                <div className="flex items-center justify-between text-xs font-extrabold text-[#FF5400] pt-1">
+                  <span>Abrir circuito e se inscrever</span>
+                  <span>→</span>
+                </div>
+              </Link>
+            ))}
           </div>
         )}
       </div>
@@ -533,7 +589,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
                   Convite para Grupo na Fila
                 </span>
                 <span className="n text-xs font-bold text-[#6E7381]">
-                  🕒 {inv.timeLabel}
+                   {inv.timeLabel}
                 </span>
               </div>
               <p className="text-xs text-[#111317] font-semibold">
@@ -566,7 +622,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
       <div className={C + " p-4 space-y-3"}>
         {selectedEvent.r && (
           <p className="text-xs bg-[#F4F5F7] rounded-lg p-2.5 text-[#111317] font-medium">
-            📋 {selectedEvent.r}
+             {selectedEvent.r}
           </p>
         )}
 
@@ -584,16 +640,16 @@ export function Pelada({ S }: { S: AppContextProps }) {
               </div>
               <p className="text-base font-extrabold text-[#111317]">
                 {myCourtStatus.status === "on-court"
-                  ? `🏀 Você está EM QUADRA AGORA (${myCourtStatus.teamLabel} · Lado ${myCourtStatus.side})`
+                  ? ` Você está EM QUADRA AGORA (${myCourtStatus.teamLabel} · Lado ${myCourtStatus.side})`
                   : myCourtStatus.status === "champion-waiting"
-                    ? `👑 Você está no Time Campeão aguardando desafiante (${myCourtStatus.teamLabel})`
+                    ? ` Você está no Time Campeão aguardando desafiante (${myCourtStatus.teamLabel})`
                     : myCourtStatus.entryKind === "team"
-                      ? `⏱️ Você está na fila no ${myCourtStatus.teamLabel} — Posição #${myCourtStatus.position}`
+                      ? ` Você está na fila no ${myCourtStatus.teamLabel} — Posição #${myCourtStatus.position}`
                       : `✓ Você está na fila — Posição #${myCourtStatus.position} (${myCourtStatus.playersAheadCount} na sua frente)`}
               </p>
               {canInviteOthers && (
                 <p className="text-xs text-[#6E7381]">
-                  💡 Quer jogar junto com alguém da fila? Toque em{" "}
+                   Quer jogar junto com alguém da fila? Toque em{" "}
                   <strong className="text-[#FF5400]">+ Grupo</strong> ao lado do
                   nome do jogador abaixo para enviar solicitação de time!
                 </p>
@@ -611,10 +667,10 @@ export function Pelada({ S }: { S: AppContextProps }) {
             <div className="bg-[#FFF4EE] border border-[#FF5400]/40 rounded-xl p-3.5 space-y-2.5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-extrabold uppercase tracking-wider text-[#FF5400]">
-                  ⏳ Solicitação Enviada ao Organizador
+                   Solicitação Enviada ao Organizador
                 </p>
                 <span className="n text-xs font-bold text-[#6E7381]">
-                  🕒 {myPendingQueueRequest.timeLabel}
+                   {myPendingQueueRequest.timeLabel}
                 </span>
               </div>
               <p className="text-xs text-[#111317] font-medium">
@@ -661,7 +717,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
         ) : isInSimpleEventQueue ? (
           <div className="bg-[#ECFDF5] border border-[#10B981]/40 rounded-xl p-3.5 space-y-2.5">
             <p className="text-xs font-extrabold uppercase tracking-wider text-[#10B981]">
-              ✓ Presença Confirmada na Fila (
+              ✓ Presença Confirmada na {selectedEvent.tp === "Treino" ? "Lista" : "Fila"} (
               {alreadyRewardedThisEvent
                 ? `GP creditado: +${myRewardPoints} GP`
                 : `+${myRewardPoints} GP`}
@@ -683,17 +739,17 @@ export function Pelada({ S }: { S: AppContextProps }) {
           <div className="bg-[#FFF4EE] border border-[#FF5400]/40 rounded-xl p-3.5 space-y-2.5">
             <div className="flex items-center justify-between">
               <p className="text-xs font-extrabold uppercase tracking-wider text-[#FF5400]">
-                ⏳ Solicitação Enviada ao Organizador
+                 Solicitação Enviada ao Organizador
               </p>
               <span className="n text-xs font-bold text-[#6E7381]">
-                🕒 {myPendingQueueRequest.timeLabel}
+                 {myPendingQueueRequest.timeLabel}
               </span>
             </div>
             <p className="text-xs text-[#111317] font-medium">
               {alreadyRewardedThisEvent ? (
                 <>
                   Aguardando confirmação do Administrador/Professor para
-                  retornar à fila (GP deste evento já liberado anteriormente).
+                  retornar à {selectedEvent.tp === "Treino" ? "lista" : "fila"} (GP deste evento já liberado anteriormente).
                 </>
               ) : (
                 <>
@@ -737,7 +793,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
           <div className={C + " p-4 space-y-3"}>
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold uppercase tracking-wider text-[#6E7381]">
-                🏀 Em Quadra Agora
+                 Em Quadra Agora
               </span>
               <span
                 className={
@@ -747,7 +803,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
                     : "bg-[#F4F5F7] text-[#111317]")
                 }
               >
-                ⏱️ {formatClockMs(remaining)}
+                 {formatClockMs(remaining)}
               </span>
             </div>
 
@@ -826,7 +882,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
               <div className="bg-[#FFF4EE] border border-[#FF5400]/30 rounded-xl p-2.5 flex items-center justify-between">
                 <div>
                   <p className="text-xs font-extrabold text-[#FF5400]">
-                    👑 CAMPEÃO AGUARDANDO PRÓXIMO JOGO
+                     CAMPEÃO AGUARDANDO PRÓXIMO JOGO
                   </p>
                   <p className="text-xs font-bold text-[#111317]">
                     {evPelada.teamNames[champTeam.id] ??
@@ -846,7 +902,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
           <div className={C + " p-4"}>
             <div className="flex items-center justify-between mb-3">
               <p className="text-xs font-extrabold text-[#111317] uppercase tracking-wider">
-                📋 FILA COMPLETA DE ESPERA
+                 FILA COMPLETA DE ESPERA
               </p>
               <span className="n text-xs font-bold text-[#FF5400]">
                 {evPelada.queue.length} posições · {totalWaitingPlayers}{" "}
@@ -897,7 +953,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
                         </div>
                         {p.justPlayed && (
                           <Chip c="bg-[#F4F5F7] text-[#6E7381]">
-                            🚫 Jogou a última
+                             Jogou a última
                           </Chip>
                         )}
                         {!isMe && canInviteOthers && heziUser && (
@@ -946,7 +1002,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
                             #{idx + 1}
                           </span>
                           <span className="font-extrabold text-sm text-[#111317]">
-                            🏀 {teamLabel}
+                             {teamLabel}
                           </span>
                           {hasMe && (
                             <Chip c="bg-[#FF5400] text-white">SEU TIME</Chip>
@@ -992,7 +1048,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
         <div className={C + " p-4"}>
           <div className="flex items-center justify-between mb-3">
             <p className="text-xs font-extrabold text-[#111317] uppercase tracking-wider">
-              📋 FILA DO EVENTO
+               FILA DO EVENTO
             </p>
             <span className="n text-xs font-bold text-[#FF5400]">
               {selectedEvent.f.length} inscritos

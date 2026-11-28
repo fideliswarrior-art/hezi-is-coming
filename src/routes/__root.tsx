@@ -55,6 +55,11 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
         <p className="mt-2 text-xs text-[#6E7381]">
           Algo deu errado. Tente atualizar ou voltar ao início.
         </p>
+        {error instanceof Error && error.message && (
+          <p className="mt-2 rounded-lg bg-[#F4F5F7] px-3 py-1.5 text-[11px] font-mono text-[#6E7381] break-words">
+            {error.message}
+          </p>
+        )}
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {
@@ -82,11 +87,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { title: "HEZI FAM® - Moving the game" },
-      { name: "description", content: "Plataforma Oficial Hezi Fam® — Basquete de Rua, Hezi Skills & Court Master" },
+      { title: "HEZI FAM - Moving the game" },
+      { name: "description", content: "Plataforma Oficial Hezi Fam — Basquete de Rua, Hezi Skills & Court Master" },
       { name: "author", content: "Hezi Fam" },
-      { property: "og:title", content: "HEZI FAM® - Moving the game" },
-      { property: "og:description", content: "Plataforma Oficial Hezi Fam® — Basquete de Rua, Hezi Skills & Court Master" },
+      { property: "og:title", content: "HEZI FAM - Moving the game" },
+      { property: "og:description", content: "Plataforma Oficial Hezi Fam — Basquete de Rua, Hezi Skills & Court Master" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "theme-color", content: "#FF5400" },
