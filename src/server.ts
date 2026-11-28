@@ -8,6 +8,8 @@ import {
   savePeladaStateToDb,
   getDbStatusSummary,
   resetDbToFactorySeed,
+  appendBillingLog,
+  getBillingSummary,
 } from "./lib/db/sqlite";
 import {
   saveHeziToSupabase,
@@ -19,6 +21,12 @@ import {
   resetPeladaInSupabase,
 } from "./lib/db/supabase";
 import { hashPassword, isPasswordHashed, verifyPassword } from "./lib/hezi/security";
+import type {
+  HeziUser,
+  HeziEventItem,
+  HeziNotification,
+  BillingActivityLog,
+} from "./lib/hezi/store";
 
 interface SessionTokenPayload {
   sid: string | number;
@@ -43,24 +51,96 @@ function getSessionFromRequest(request: Request): SessionTokenPayload | null {
   }
 }
 
-function sanitizeSyncPayload(payload: any) {
-  if (!payload || !payload.hezi || !Array.isArray(payload.hezi.users)) return payload;
+function sanitizeSyncPayload(payload: any, session: SessionTokenPayload | null = null) {
+  if (!payload || !payload.hezi) return payload;
+
+  const isGlobalStaff =
+    session?.role === "admin" || session?.role === "professor";
+  const isPartner = session?.role === "partner" && Boolean(session.partnerId);
+  const evs: any[] = Array.isArray(payload.hezi.evs) ? payload.hezi.evs : [];
+
+  const partnerEventUserIds = new Set<number>();
+  const partnerEventIds = new Set<number>();
+  if (isPartner && session?.partnerId) {
+    for (const ev of evs) {
+      if (ev && ev.partnerId === session.partnerId) {
+        if (typeof ev.id === "number") partnerEventIds.add(ev.id);
+        if (Array.isArray(ev.f)) {
+          for (const uid of ev.f) partnerEventUserIds.add(Number(uid));
+        }
+      }
+    }
+  }
+
+  const sanitizedUsers = Array.isArray(payload.hezi.users)
+    ? payload.hezi.users.map((u: any) => {
+        const {
+          senha: _s,
+          verificationCode: _v,
+          resetCode: _r,
+          resetCodeExpiresAt: _re,
+          ...withoutSecrets
+        } = u;
+
+        const isSelf =
+          typeof session?.sid === "number" && Number(u.id) === session.sid;
+        const isPartnerAthlete =
+          isPartner &&
+          session?.partnerId &&
+          (u.basePartnerId === session.partnerId ||
+            partnerEventUserIds.has(Number(u.id)));
+
+        if (isGlobalStaff || isSelf || isPartnerAthlete) {
+          return withoutSecrets;
+        }
+
+        // LGPD: strip PII for visitors, other users, and other partners
+        const {
+          email: _em,
+          wpp: _w,
+          dataNascimento: _dn,
+          instagram: _ig,
+          nota: _nt,
+          autorizacaoImagem: _ai,
+          autorizacaoImagemData: _aid,
+          evalDraft: _ed,
+          ...publicSafeUser
+        } = withoutSecrets;
+        return publicSafeUser;
+      })
+    : payload.hezi.users;
+
+  const rawNotifs: any[] = Array.isArray(payload.hezi.notifications)
+    ? payload.hezi.notifications
+    : [];
+  const sanitizedNotifs = isGlobalStaff
+    ? rawNotifs
+    : isPartner
+      ? rawNotifs.filter(
+          (n) =>
+            !n.eventId ||
+            partnerEventIds.has(Number(n.eventId)) ||
+            n.toUserId === session?.sid ||
+            n.fromUserId === session?.sid,
+        )
+      : typeof session?.sid === "number"
+        ? rawNotifs.filter(
+            (n) =>
+              n.toUserId === session.sid || n.fromUserId === session.sid,
+          )
+        : [];
+
+  const { billingLogs: _bl, ...restHezi } = payload.hezi;
+
   return {
     ...payload,
     hezi: {
-      ...payload.hezi,
-      users: payload.hezi.users.map((u: any) => {
-        const { senha: _s, verificationCode: _v, resetCode: _r, ...safeUser } = u;
-        return safeUser;
-      }),
+      ...restHezi,
+      users: sanitizedUsers,
+      notifications: sanitizedNotifs,
     },
   };
 }
-import type {
-  HeziUser,
-  HeziEventItem,
-  HeziNotification,
-} from "./lib/hezi/store";
 
 type ServerEntry = {
   fetch: (
@@ -221,7 +301,8 @@ export default {
             }
           }
 
-          return new Response(JSON.stringify(sanitizeSyncPayload(current)), {
+          const session = getSessionFromRequest(request);
+          return new Response(JSON.stringify(sanitizeSyncPayload(current, session)), {
             status: 200,
             headers: {
               "content-type": "application/json",
@@ -231,6 +312,7 @@ export default {
         }
 
         if (request.method === "POST") {
+          const session = getSessionFromRequest(request);
           const body = (await request.json()) as SyncPayloadBody;
 
           if (body.pelada && typeof body.peladaUpdatedAt === "number") {
@@ -253,7 +335,7 @@ export default {
             updated = loadFullSyncStateFromDb();
           }
 
-          return new Response(JSON.stringify(sanitizeSyncPayload(updated)), {
+          return new Response(JSON.stringify(sanitizeSyncPayload(updated, session)), {
             status: 200,
             headers: {
               "content-type": "application/json",
@@ -533,6 +615,403 @@ export default {
             partnerId: partner.id,
             modules: partner.modules,
           }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          },
+        );
+      }
+
+      // 5b. Granular Training Check-in Endpoint (/api/hezi/training/checkin)
+      if (url.pathname === "/api/hezi/training/checkin" && request.method === "POST") {
+        const session = getSessionFromRequest(request);
+        if (!session) {
+          return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), {
+            status: 401,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        const body = (await request.json().catch(() => ({}))) as {
+          userId?: number;
+          partnerId?: string;
+          points?: number;
+          reason?: string;
+        };
+        if (typeof body.userId !== "number") {
+          return new Response(JSON.stringify({ ok: false, error: "missing_userId" }), {
+            status: 400,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        let current: any = null;
+        try {
+          current = await loadFullSyncStateFromSupabase();
+        } catch {
+          /* fallback */
+        }
+        if (!current || !current.hezi) current = loadFullSyncStateFromDb();
+
+        const usersList: HeziUser[] = Array.isArray(current?.hezi?.users) ? current.hezi.users : [];
+        const partnersList: any[] = Array.isArray(current?.hezi?.partners) ? current.hezi.partners : [];
+        const targetUser = usersList.find((u) => u.id === body.userId);
+        if (!targetUser) {
+          return new Response(JSON.stringify({ ok: false, error: "user_not_found" }), {
+            status: 404,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        const isGlobalStaff = session.role === "admin" || session.role === "professor";
+        const isPartnerAllowed =
+          session.role === "partner" &&
+          Boolean(session.partnerId) &&
+          (() => {
+            const prt = partnersList.find((p) => p.id === session.partnerId);
+            return Boolean(
+              prt?.active &&
+                prt?.modules?.training &&
+                targetUser.basePartnerId === session.partnerId,
+            );
+          })();
+
+        if (!isGlobalStaff && !isPartnerAllowed) {
+          return new Response(JSON.stringify({ ok: false, error: "forbidden" }), {
+            status: 403,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        const nowTs = Date.now();
+        const pts = Math.max(1, Number(body.points ?? 5));
+        const gpEntry = {
+          id: `gp-tr-${nowTs}-${targetUser.id}`,
+          amount: pts,
+          baseAmount: pts,
+          reason: body.reason || "Check-in de Treino",
+          date: new Date(nowTs).toLocaleDateString("pt-BR"),
+          doubled: false,
+        };
+
+        const updatedUser: HeziUser = {
+          ...targetUser,
+          gp: (targetUser.gp ?? 0) + pts,
+          gpHistory: [gpEntry, ...(targetUser.gpHistory || [])],
+        };
+        const nextUsers = usersList.map((u) => (u.id === targetUser.id ? updatedUser : u));
+        const nextHezi = { ...current.hezi, users: nextUsers, lastModified: nowTs };
+
+        const resolvedPartnerId =
+          body.partnerId ||
+          (session.role === "partner" ? session.partnerId : targetUser.basePartnerId) ||
+          "hezi";
+        const d = new Date(nowTs);
+        const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        const billingLog: BillingActivityLog = {
+          id: `bill-${nowTs}-${targetUser.id}-${resolvedPartnerId}`,
+          partnerId: resolvedPartnerId,
+          userId: targetUser.id,
+          userName: targetUser.nome,
+          monthKey,
+          activityType: "training_checkin",
+          createdAt: nowTs,
+        };
+        appendBillingLog(billingLog);
+        const existingBillingLogs = Array.isArray(current?.hezi?.billingLogs)
+          ? current.hezi.billingLogs
+          : [];
+        (nextHezi as any).billingLogs = [...existingBillingLogs, billingLog];
+
+        saveHeziStateToDb(nextHezi, nowTs);
+        await saveHeziToSupabase(nextHezi, nowTs);
+
+        return new Response(
+          JSON.stringify({ ok: true, user: updatedUser, billingLog, updatedAt: nowTs }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          },
+        );
+      }
+
+      // 5c. Granular Partner Events CRUD & Queue Endpoint (/api/hezi/partner/events)
+      if (url.pathname === "/api/hezi/partner/events" && request.method === "POST") {
+        const session = getSessionFromRequest(request);
+        if (!session) {
+          return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), {
+            status: 401,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        const body = (await request.json().catch(() => ({}))) as {
+          action: "create" | "update" | "delete" | "queue_join" | "queue_leave";
+          event?: Partial<HeziEventItem> & { id?: number };
+          userId?: number;
+        };
+
+        let current: any = null;
+        try {
+          current = await loadFullSyncStateFromSupabase();
+        } catch {
+          /* fallback */
+        }
+        if (!current || !current.hezi) current = loadFullSyncStateFromDb();
+
+        const evsList: HeziEventItem[] = Array.isArray(current?.hezi?.evs) ? current.hezi.evs : [];
+        const partnersList: any[] = Array.isArray(current?.hezi?.partners) ? current.hezi.partners : [];
+        const usersList: HeziUser[] = Array.isArray(current?.hezi?.users) ? current.hezi.users : [];
+        const isGlobalStaff = session.role === "admin" || session.role === "professor";
+        const isPartner = session.role === "partner" && Boolean(session.partnerId);
+        const partnerObj = isPartner
+          ? partnersList.find((p) => p.id === session.partnerId)
+          : null;
+
+        const nowTs = Date.now();
+        let nextEvs = [...evsList];
+
+        if (body.action === "create" || body.action === "update" || body.action === "delete") {
+          if (!isGlobalStaff && !(isPartner && partnerObj?.active && partnerObj?.modules?.events)) {
+            return new Response(JSON.stringify({ ok: false, error: "forbidden" }), {
+              status: 403,
+              headers: { "content-type": "application/json", "cache-control": "no-store" },
+            });
+          }
+
+          if (body.action === "create" && body.event) {
+            const newEv: HeziEventItem = {
+              id: body.event.id ?? nowTs,
+              t: body.event.t || "Novo Evento",
+              tp: body.event.tp || "Pelada",
+              q: body.event.q || "",
+              l: body.event.l || "",
+              r: body.event.r || "",
+              f: [],
+              rewardedUids: [],
+              partnerId: isPartner ? session.partnerId : body.event.partnerId,
+              city: body.event.city,
+              courtMasterEnabled: Boolean(body.event.courtMasterEnabled),
+            };
+            nextEvs.push(newEv);
+          } else if (body.action === "update" && body.event?.id) {
+            const existing = evsList.find((e) => e.id === body.event!.id);
+            if (!existing) {
+              return new Response(JSON.stringify({ ok: false, error: "not_found" }), {
+                status: 404,
+                headers: { "content-type": "application/json", "cache-control": "no-store" },
+              });
+            }
+            if (isPartner && existing.partnerId !== session.partnerId) {
+              return new Response(JSON.stringify({ ok: false, error: "partner_mismatch" }), {
+                status: 403,
+                headers: { "content-type": "application/json", "cache-control": "no-store" },
+              });
+            }
+            nextEvs = evsList.map((e) =>
+              e.id === body.event!.id
+                ? {
+                    ...e,
+                    ...body.event,
+                    partnerId: isPartner ? e.partnerId : body.event!.partnerId ?? e.partnerId,
+                  }
+                : e,
+            );
+          } else if (body.action === "delete" && body.event?.id) {
+            const existing = evsList.find((e) => e.id === body.event!.id);
+            if (existing && isPartner && existing.partnerId !== session.partnerId) {
+              return new Response(JSON.stringify({ ok: false, error: "partner_mismatch" }), {
+                status: 403,
+                headers: { "content-type": "application/json", "cache-control": "no-store" },
+              });
+            }
+            nextEvs = evsList.filter((e) => e.id !== body.event!.id);
+          }
+        } else if (
+          (body.action === "queue_join" || body.action === "queue_leave") &&
+          body.event?.id &&
+          typeof body.userId === "number"
+        ) {
+          const targetEv = evsList.find((e) => e.id === body.event!.id);
+          if (!targetEv) {
+            return new Response(JSON.stringify({ ok: false, error: "not_found" }), {
+              status: 404,
+              headers: { "content-type": "application/json", "cache-control": "no-store" },
+            });
+          }
+          const isSelf = typeof session.sid === "number" && session.sid === body.userId;
+          const isOwningPartner = isPartner && partnerObj?.active && targetEv.partnerId === session.partnerId;
+          if (!isGlobalStaff && !isSelf && !isOwningPartner) {
+            return new Response(JSON.stringify({ ok: false, error: "forbidden" }), {
+              status: 403,
+              headers: { "content-type": "application/json", "cache-control": "no-store" },
+            });
+          }
+
+          nextEvs = evsList.map((e) => {
+            if (e.id !== targetEv.id) return e;
+            if (body.action === "queue_join") {
+              return e.f.includes(body.userId!) ? e : { ...e, f: [...e.f, body.userId!] };
+            }
+            return { ...e, f: e.f.filter((uid) => uid !== body.userId!) };
+          });
+
+          if (body.action === "queue_join" && targetEv.partnerId) {
+            const usr = usersList.find((u) => u.id === body.userId);
+            const d = new Date(nowTs);
+            const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+            appendBillingLog({
+              id: `bill-ev-${nowTs}-${body.userId}-${targetEv.partnerId}`,
+              partnerId: targetEv.partnerId,
+              userId: body.userId,
+              userName: usr?.nome || `Atleta #${body.userId}`,
+              monthKey,
+              activityType: "event_checkin",
+              createdAt: nowTs,
+            });
+          }
+        }
+
+        const nextHezi = { ...current.hezi, evs: nextEvs, lastModified: nowTs };
+        saveHeziStateToDb(nextHezi, nowTs);
+        await saveHeziToSupabase(nextHezi, nowTs);
+
+        return new Response(
+          JSON.stringify({ ok: true, evs: nextEvs, updatedAt: nowTs }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          },
+        );
+      }
+
+      // 5d. Granular Per-Event Court Master Mutation (/api/hezi/pelada/mutate)
+      if (url.pathname === "/api/hezi/pelada/mutate" && request.method === "POST") {
+        const session = getSessionFromRequest(request);
+        if (!session) {
+          return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), {
+            status: 401,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        const body = (await request.json().catch(() => ({}))) as {
+          eventId?: number;
+          peladaInstance?: Record<string, unknown>;
+          updatedAt?: number;
+        };
+        if (typeof body.eventId !== "number" || !body.peladaInstance) {
+          return new Response(JSON.stringify({ ok: false, error: "invalid_payload" }), {
+            status: 400,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        let current: any = null;
+        try {
+          current = await loadFullSyncStateFromSupabase();
+        } catch {
+          /* fallback */
+        }
+        if (!current || !current.hezi) current = loadFullSyncStateFromDb();
+
+        const evsList: HeziEventItem[] = Array.isArray(current?.hezi?.evs) ? current.hezi.evs : [];
+        const targetEv = evsList.find((e) => e.id === body.eventId);
+        const isGlobalStaff = session.role === "admin" || session.role === "professor";
+        const isOwningPartner =
+          session.role === "partner" &&
+          Boolean(session.partnerId) &&
+          targetEv?.partnerId === session.partnerId;
+
+        if (!isGlobalStaff && !isOwningPartner) {
+          return new Response(JSON.stringify({ ok: false, error: "forbidden" }), {
+            status: 403,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        const nowTs = body.updatedAt || Date.now();
+        const prevPelada = (current?.pelada as Record<string, unknown>) || {};
+        const prevMap =
+          (prevPelada.peladasByEvent as Record<string, unknown>) || {};
+        const nextPelada = {
+          ...prevPelada,
+          lastModified: nowTs,
+          peladasByEvent: {
+            ...prevMap,
+            [String(body.eventId)]: body.peladaInstance,
+          },
+        };
+
+        savePeladaStateToDb(nextPelada, nowTs);
+        await savePeladaToSupabase(nextPelada, nowTs);
+
+        return new Response(
+          JSON.stringify({ ok: true, updatedAt: nowTs }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          },
+        );
+      }
+
+      // 5e. Immutable Billing Activity Log & Summary (/api/hezi/billing/log & /summary)
+      if (url.pathname === "/api/hezi/billing/log" && request.method === "POST") {
+        const session = getSessionFromRequest(request);
+        if (!session) {
+          return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), {
+            status: 401,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        const body = (await request.json().catch(() => ({}))) as Partial<BillingActivityLog>;
+        if (!body.partnerId || typeof body.userId !== "number") {
+          return new Response(JSON.stringify({ ok: false, error: "invalid_payload" }), {
+            status: 400,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+        const nowTs = Date.now();
+        const d = new Date(nowTs);
+        const monthKey =
+          body.monthKey ||
+          `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+
+        const entry: BillingActivityLog = {
+          id: body.id || `bill-${nowTs}-${body.userId}-${body.partnerId}`,
+          partnerId: body.partnerId,
+          userId: body.userId,
+          userName: body.userName || `Atleta #${body.userId}`,
+          monthKey,
+          activityType: body.activityType || "event_checkin",
+          createdAt: nowTs,
+        };
+        appendBillingLog(entry);
+        return new Response(JSON.stringify({ ok: true, entry }), {
+          status: 200,
+          headers: { "content-type": "application/json", "cache-control": "no-store" },
+        });
+      }
+
+      if (url.pathname === "/api/hezi/billing/summary" && request.method === "GET") {
+        const session = getSessionFromRequest(request);
+        if (!session || (session.role !== "admin" && session.role !== "partner")) {
+          return new Response(JSON.stringify({ ok: false, error: "forbidden" }), {
+            status: 403,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+        const d = new Date();
+        const defaultMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        const monthKey = url.searchParams.get("month") || defaultMonth;
+        const requestedPartnerId = url.searchParams.get("partnerId") || undefined;
+        const scopedPartnerId =
+          session.role === "partner" ? session.partnerId : requestedPartnerId;
+
+        const summary = getBillingSummary(monthKey, scopedPartnerId);
+        return new Response(
+          JSON.stringify({ ok: true, monthKey, summary }),
           {
             status: 200,
             headers: { "content-type": "application/json", "cache-control": "no-store" },

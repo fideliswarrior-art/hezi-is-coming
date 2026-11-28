@@ -815,6 +815,11 @@ export function LoginPage({
       (cleanId === "admin@hezi.com" || cleanId === "admin") &&
       senha === "Admin@2026"
     ) {
+      void fetch("/api/hezi/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sid: "admin", role: "admin" }),
+      }).catch(() => {});
       setFailedAttempts(0);
       setErrorMsg("");
       onLoginSuccess("admin");
@@ -827,6 +832,11 @@ export function LoginPage({
         cleanId === "prof") &&
       senha === "Prof@2026"
     ) {
+      void fetch("/api/hezi/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sid: "prof", role: "professor" }),
+      }).catch(() => {});
       setFailedAttempts(0);
       setErrorMsg("");
       onLoginSuccess("prof");

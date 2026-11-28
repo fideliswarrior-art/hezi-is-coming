@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 import { usePelada, type PeladaState } from "@/lib/pelada/store";
-import { useHeziPlatform, type HeziPlatformState } from "@/lib/hezi/store";
+import { useHeziPlatform, useHeziSession, type HeziPlatformState } from "@/lib/hezi/store";
 import { usePartnerStore } from "@/features/partners/services/partnerService";
 import { useTeamStore } from "@/features/teams/services/teamService";
 
@@ -111,7 +111,7 @@ export function useRealtimeSync() {
       }
     }
 
-    async function pullFromServer() {
+    async function pullFromServer(force = false) {
       try {
         const res = await fetch("/api/hezi-sync", { cache: "no-store" });
         if (!res.ok) {
@@ -142,7 +142,7 @@ export function useRealtimeSync() {
           });
         } else if (
           data.pelada &&
-          data.peladaUpdatedAt > localPelada.lastModified
+          (force || data.peladaUpdatedAt > localPelada.lastModified)
         ) {
           applyingRemoteRef.current = true;
           lastPushedPeladaRef.current = data.peladaUpdatedAt;
@@ -160,18 +160,20 @@ export function useRealtimeSync() {
               heziUpdatedAt: localHezi.lastModified,
             }),
           });
-        } else if (data.hezi && data.heziUpdatedAt > localHezi.lastModified) {
-          applyingRemoteRef.current = true;
-          lastPushedHeziRef.current = data.heziUpdatedAt;
-          useHeziPlatform.getState().hydrateFromRemote(data.hezi);
-          const remoteAny = data.hezi as Record<string, unknown>;
-          if (remoteAny.partnersModule && typeof remoteAny.partnersModule === "object") {
-            usePartnerStore.setState(remoteAny.partnersModule as Partial<ReturnType<typeof usePartnerStore.getState>>);
+        } else if (data.hezi && (force || data.heziUpdatedAt >= localHezi.lastModified)) {
+          if (force || data.heziUpdatedAt > localHezi.lastModified) {
+            applyingRemoteRef.current = true;
+            lastPushedHeziRef.current = data.heziUpdatedAt;
+            useHeziPlatform.getState().hydrateFromRemote(data.hezi);
+            const remoteAny = data.hezi as Record<string, unknown>;
+            if (remoteAny.partnersModule && typeof remoteAny.partnersModule === "object") {
+              usePartnerStore.setState(remoteAny.partnersModule as Partial<ReturnType<typeof usePartnerStore.getState>>);
+            }
+            if (remoteAny.teamsModule && typeof remoteAny.teamsModule === "object") {
+              useTeamStore.setState(remoteAny.teamsModule as Partial<ReturnType<typeof useTeamStore.getState>>);
+            }
+            applyingRemoteRef.current = false;
           }
-          if (remoteAny.teamsModule && typeof remoteAny.teamsModule === "object") {
-            useTeamStore.setState(remoteAny.teamsModule as Partial<ReturnType<typeof useTeamStore.getState>>);
-          }
-          applyingRemoteRef.current = false;
         }
       } catch {
         /* ignore network errors */
@@ -227,11 +229,20 @@ export function useRealtimeSync() {
       void pullFromServer();
     }, 1500);
 
+    const unsubSession = useHeziSession.subscribe((state, prev) => {
+      if (state.sid !== prev.sid) {
+        window.setTimeout(() => {
+          void pullFromServer(true);
+        }, 250);
+      }
+    });
+
     return () => {
       unsubPelada();
       unsubHezi();
       unsubPartners();
       unsubTeams();
+      unsubSession();
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);

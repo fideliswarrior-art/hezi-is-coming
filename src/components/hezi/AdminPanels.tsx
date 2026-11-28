@@ -2750,6 +2750,29 @@ function ParceirosPanel({ S }: { S: AppContextProps }) {
   );
   const [managerSearch, setManagerSearch] = useState("");
   const [editingPartnerId, setEditingPartnerId] = useState<string | null>(null);
+  const now = new Date();
+  const [billingMonth, setBillingMonth] = useState(
+    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`,
+  );
+  const [billingSummary, setBillingSummary] = useState<
+    Array<{
+      partnerId: string;
+      monthKey: string;
+      activeStudentsCount: number;
+      totalCheckins: number;
+    }>
+  >([]);
+
+  useEffect(() => {
+    void fetch(`/api/hezi/billing/summary?month=${encodeURIComponent(billingMonth)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.ok && Array.isArray(data.summary)) {
+          setBillingSummary(data.summary);
+        }
+      })
+      .catch(() => {});
+  }, [billingMonth]);
 
   const selectTier = (nextTier: PartnerPackageTier) => {
     setTier(nextTier);
@@ -2768,6 +2791,49 @@ function ParceirosPanel({ S }: { S: AppContextProps }) {
 
   return (
     <div className="space-y-4">
+      <div className={C + " p-4 space-y-2.5"}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="font-extrabold text-sm text-[#111317]">
+              📊 Faturamento · Alunos Ativos do Mês (Log Imutável)
+            </p>
+            <p className="text-[11px] text-[#6E7381]">
+              Consolidado automaticamente por check-ins confirmados no mês (à prova de alteração manual de status).
+            </p>
+          </div>
+          <input
+            type="month"
+            value={billingMonth}
+            onChange={(e) => setBillingMonth(e.target.value)}
+            className="bg-[#F4F5F7] rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
+          />
+        </div>
+        {billingSummary.length === 0 ? (
+          <p className="text-xs text-[#6E7381]">
+            Nenhum check-in registrado para {billingMonth} ainda.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {billingSummary.map((b) => {
+              const p = S.partners.find((x) => x.id === b.partnerId);
+              return (
+                <div
+                  key={b.partnerId}
+                  className="rounded-xl bg-[#F4F5F7] px-3 py-2.5 flex items-center justify-between text-xs"
+                >
+                  <span className="font-extrabold text-[#111317] truncate">
+                    {p?.name || b.partnerId}
+                  </span>
+                  <span className="font-extrabold text-[#FF5400] shrink-0">
+                    {b.activeStudentsCount} ativo(s) · {b.totalCheckins} check-ins
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       <div className={C + " p-4 space-y-3"}>
         <div>
           <p className="font-extrabold text-sm text-[#111317]">

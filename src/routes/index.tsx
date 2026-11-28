@@ -581,6 +581,18 @@ function HeziSuperApp() {
       if (targetEv.courtMasterEnabled) {
         syncUserToCourtMaster(targetUser, targetEv.id);
       }
+      if (targetEv.partnerId) {
+        void fetch("/api/hezi/billing/log", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            partnerId: targetEv.partnerId,
+            userId: targetUser.id,
+            userName: targetUser.nome,
+            activityType: "event_checkin",
+          }),
+        }).catch(() => {});
+      }
 
       const nowTs = Date.now();
 

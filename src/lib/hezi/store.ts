@@ -320,6 +320,16 @@ export interface HeziPartner {
   createdAt: number;
 }
 
+export interface BillingActivityLog {
+  id: string;
+  partnerId: string;
+  userId: number;
+  userName: string;
+  monthKey: string; // YYYY-MM
+  activityType: "training_checkin" | "event_checkin" | "active_enrollment";
+  createdAt: number;
+}
+
 export interface HeziUser {
   id: number;
   tipo: "aluno" | "jogador" | "professor" | "partner";

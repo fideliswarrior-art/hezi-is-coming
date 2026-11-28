@@ -61,6 +61,14 @@ export async function saveHeziToSupabase(
           senha: u.senha ?? prev.senha,
           verificationCode: u.verificationCode ?? prev.verificationCode,
           resetCode: u.resetCode ?? prev.resetCode,
+          email: u.email ?? prev.email,
+          wpp: u.wpp ?? prev.wpp,
+          dataNascimento: u.dataNascimento ?? prev.dataNascimento,
+          instagram: u.instagram ?? prev.instagram,
+          nota: u.nota ?? prev.nota,
+          autorizacaoImagem: u.autorizacaoImagem ?? prev.autorizacaoImagem,
+          autorizacaoImagemData: u.autorizacaoImagemData ?? prev.autorizacaoImagemData,
+          evalDraft: u.evalDraft ?? prev.evalDraft,
         };
       });
 
@@ -70,6 +78,21 @@ export async function saveHeziToSupabase(
           mergedUsers.push(eu);
         }
       }
+
+      const existingBillingLogs = Array.isArray(existingState?.payload?.billingLogs)
+        ? existingState.payload.billingLogs
+        : [];
+      const incomingBillingLogs = Array.isArray((hezi as any).billingLogs)
+        ? (hezi as any).billingLogs
+        : [];
+      const billingMap = new Map<string, any>();
+      for (const b of existingBillingLogs) {
+        if (b && b.id) billingMap.set(b.id, b);
+      }
+      for (const b of incomingBillingLogs) {
+        if (b && b.id) billingMap.set(b.id, b);
+      }
+      (hezi as any).billingLogs = Array.from(billingMap.values());
     } catch {
       /* segue com mergedUsers */
     }

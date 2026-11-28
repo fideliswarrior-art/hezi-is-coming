@@ -13,6 +13,7 @@ import {
   type HeziEventItem,
   type HeziNotification,
   type HeziPartner,
+  type BillingActivityLog,
   type CatKey,
   type NanoKey,
   type BadgeState,
@@ -56,6 +57,7 @@ const memoryFallback = {
   users: structuredClone(U0) as HeziUser[],
   evs: structuredClone(E0) as HeziEventItem[],
   partners: [] as HeziPartner[],
+  billingLogs: [] as BillingActivityLog[],
   notifications: [] as HeziNotification[],
   heziUpdatedAt: 0,
   pelada: null as Record<string, unknown> | null,
@@ -202,6 +204,16 @@ function getDb(): SqliteDatabase | null {
         payload_json TEXT NOT NULL,
         updated_at INTEGER NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS billing_activity_logs (
+        id TEXT PRIMARY KEY,
+        partner_id TEXT NOT NULL,
+        user_id INTEGER NOT NULL,
+        user_name TEXT NOT NULL,
+        month_key TEXT NOT NULL,
+        activity_type TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
     `);
 
     // Safe schema migrations for existing databases
@@ -218,6 +230,7 @@ function getDb(): SqliteDatabase | null {
       "CREATE INDEX IF NOT EXISTS idx_eval_history_user_created ON evaluations_history(user_id, created_at DESC);",
       "CREATE INDEX IF NOT EXISTS idx_event_queue_event_pos ON event_queue(event_id, position ASC);",
       "CREATE INDEX IF NOT EXISTS idx_event_rewarded_lookup ON event_rewarded_users(event_id, user_id);",
+      "CREATE INDEX IF NOT EXISTS idx_billing_partner_month ON billing_activity_logs(partner_id, month_key, user_id);",
       "UPDATE events SET regras = 'Regras Fiba, 7 pontos ou 7 minutos' WHERE regras = 'Jogos até 12 pontos ou 10 min';",
     ];
     for (const sql of safeMigrations) {
@@ -709,14 +722,55 @@ export function saveHeziStateToDb(
 ) {
   const db = getDb();
   if (!db) {
-    if (hezi.users) memoryFallback.users = hezi.users;
+    if (hezi.users) {
+      const existingMap = new Map(memoryFallback.users.map((u) => [u.id, u]));
+      memoryFallback.users = hezi.users.map((u) => {
+        const prev = existingMap.get(u.id);
+        if (!prev) return u;
+        return {
+          ...u,
+          senha: u.senha ?? prev.senha,
+          verificationCode: u.verificationCode ?? prev.verificationCode,
+          resetCode: u.resetCode ?? prev.resetCode,
+          email: u.email ?? prev.email,
+          wpp: u.wpp ?? prev.wpp,
+          dataNascimento: u.dataNascimento ?? prev.dataNascimento,
+          instagram: u.instagram ?? prev.instagram,
+          nota: u.nota ?? prev.nota,
+          autorizacaoImagem: u.autorizacaoImagem ?? prev.autorizacaoImagem,
+          autorizacaoImagemData: u.autorizacaoImagemData ?? prev.autorizacaoImagemData,
+          evalDraft: u.evalDraft ?? prev.evalDraft,
+        };
+      });
+    }
     if (hezi.evs) memoryFallback.evs = hezi.evs;
     if (hezi.partners) memoryFallback.partners = hezi.partners;
     if (hezi.notifications) memoryFallback.notifications = hezi.notifications;
     memoryFallback.heziUpdatedAt = updatedAt;
     return;
   }
-  const currentUsers = hezi.users ?? readUsersFromDb(db);
+  const existingUsers = readUsersFromDb(db);
+  const existingMap = new Map(existingUsers.map((u) => [u.id, u]));
+  const currentUsers = hezi.users
+    ? hezi.users.map((u) => {
+        const prev = existingMap.get(u.id);
+        if (!prev) return u;
+        return {
+          ...u,
+          senha: u.senha ?? prev.senha,
+          verificationCode: u.verificationCode ?? prev.verificationCode,
+          resetCode: u.resetCode ?? prev.resetCode,
+          email: u.email ?? prev.email,
+          wpp: u.wpp ?? prev.wpp,
+          dataNascimento: u.dataNascimento ?? prev.dataNascimento,
+          instagram: u.instagram ?? prev.instagram,
+          nota: u.nota ?? prev.nota,
+          autorizacaoImagem: u.autorizacaoImagem ?? prev.autorizacaoImagem,
+          autorizacaoImagemData: u.autorizacaoImagemData ?? prev.autorizacaoImagemData,
+          evalDraft: u.evalDraft ?? prev.evalDraft,
+        };
+      })
+    : existingUsers;
   const currentEvs = hezi.evs ?? readEventsFromDb(db);
   saveHeziToDbInternal(db, currentUsers, currentEvs, updatedAt, false);
   if (hezi.partners) {
@@ -743,6 +797,88 @@ export function saveHeziStateToDb(
     `,
     ).run(JSON.stringify(hezi.notifications.slice(0, 200)), updatedAt);
   }
+}
+
+export function appendBillingLog(entry: BillingActivityLog): void {
+  const db = getDb();
+  if (!db) {
+    if (!memoryFallback.billingLogs.some((b) => b.id === entry.id)) {
+      memoryFallback.billingLogs.push(entry);
+    }
+    return;
+  }
+  prepareCached(
+    db,
+    `
+    INSERT OR IGNORE INTO billing_activity_logs
+      (id, partner_id, user_id, user_name, month_key, activity_type, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `,
+  ).run(
+    entry.id,
+    entry.partnerId,
+    entry.userId,
+    entry.userName,
+    entry.monthKey,
+    entry.activityType,
+    entry.createdAt,
+  );
+}
+
+export function getBillingSummary(
+  monthKey: string,
+  partnerId?: string,
+): Array<{
+  partnerId: string;
+  monthKey: string;
+  activeStudentsCount: number;
+  totalCheckins: number;
+  studentIds: number[];
+}> {
+  const db = getDb();
+  const rows: Array<{
+    partner_id: string;
+    user_id: number;
+  }> = !db
+    ? memoryFallback.billingLogs
+        .filter(
+          (b) =>
+            b.monthKey === monthKey &&
+            (!partnerId || b.partnerId === partnerId),
+        )
+        .map((b) => ({ partner_id: b.partnerId, user_id: b.userId }))
+    : (prepareCached(
+        db,
+        partnerId
+          ? "SELECT partner_id, user_id FROM billing_activity_logs WHERE month_key = ? AND partner_id = ?"
+          : "SELECT partner_id, user_id FROM billing_activity_logs WHERE month_key = ?",
+      ).all(...(partnerId ? [monthKey, partnerId] : [monthKey])) as Array<{
+        partner_id: string;
+        user_id: number;
+      }>);
+
+  const byPartner = new Map<
+    string,
+    { studentIds: Set<number>; totalCheckins: number }
+  >();
+  for (const r of rows) {
+    const pid = String(r.partner_id);
+    const entry = byPartner.get(pid) ?? {
+      studentIds: new Set<number>(),
+      totalCheckins: 0,
+    };
+    entry.studentIds.add(Number(r.user_id));
+    entry.totalCheckins += 1;
+    byPartner.set(pid, entry);
+  }
+
+  return Array.from(byPartner.entries()).map(([pid, info]) => ({
+    partnerId: pid,
+    monthKey,
+    activeStudentsCount: info.studentIds.size,
+    totalCheckins: info.totalCheckins,
+    studentIds: Array.from(info.studentIds),
+  }));
 }
 
 export function savePeladaStateToDb(
