@@ -69,6 +69,9 @@ import {
   formatTimeHHMM,
   isActiveSubscriber,
   getEventEntryPoints,
+  getBrazilDateKey,
+  getUserSeasonGp,
+  recomputeGpByPartner,
   PARTNER_PACKAGE_PRESETS,
   type CatKey,
   type NanoKey,
@@ -79,6 +82,7 @@ import {
   type PartnerModules,
   type PartnerPackageTier,
 } from "@/lib/hezi/store";
+import { PartnerGpConfigCard } from "@/components/hezi/PartnerGpConfigCard";
 import {
   usePelada,
   getPlayerPeladaStatus,
@@ -634,6 +638,7 @@ export function Assinantes({ S }: { S: AppContextProps }) {
 
   const [hpAmount, setHpAmount] = useState<number>(5);
   const [hpReason, setHpReason] = useState<string>("MVP da semana");
+  const [gpWalletId, setGpWalletId] = useState<string>("hezi");
   const [subMode, setSubMode] = useState<"lista" | "avaliar">("lista");
 
   const getStatusLabel = (st?: HeziUser["st"]) => {
@@ -827,7 +832,26 @@ export function Assinantes({ S }: { S: AppContextProps }) {
             Lançar Grind Points (Assinante):{" "}
             <span className="text-[#FF5400]">{u.nome}</span>
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div>
+              <label className="text-[11px] font-bold text-[#6E7381] block mb-1">
+                Carteira (Passe)
+              </label>
+              <select
+                value={gpWalletId}
+                onChange={(e) => setGpWalletId(e.target.value)}
+                className="w-full bg-[#F4F5F7] rounded-xl px-3 py-2.5 text-sm font-semibold outline-none"
+              >
+                <option value="hezi">Passe Global HEZI</option>
+                {S.partners
+                  .filter((p) => p.modules.heziPass)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
             <div>
               <label className="text-[11px] font-bold text-[#6E7381] block mb-1">
                 Quantidade de GP
@@ -857,27 +881,40 @@ export function Assinantes({ S }: { S: AppContextProps }) {
           </div>
           <Btn
             onClick={() => {
-              const isSub = u.tipo === "aluno" && u.st !== "ex_aluno";
-              const finalPts = isSub ? hpAmount * 2 : hpAmount;
+              const targetPrt = S.partners.find((p) => p.id === gpWalletId);
+              const seasonId =
+                gpWalletId === "hezi"
+                  ? "2026-T1"
+                  : targetPrt?.gpConfig?.seasonId || "2026-T1";
+              const nowTs = Date.now();
               const entry = {
-                id: `gp-${Date.now()}`,
-                amount: finalPts,
+                id: `gp-${nowTs}`,
+                amount: hpAmount,
                 baseAmount: hpAmount,
                 reason: hpReason,
-                date: new Date().toISOString(),
-                doubled: isSub,
+                date: new Date(nowTs).toISOString(),
+                dateKey: getBrazilDateKey(nowTs),
+                partnerId: gpWalletId,
+                seasonId,
+                doubled: false,
               };
+              const nextHistory = [entry, ...(u.gpHistory || [])];
+              const nextGpByPartner = recomputeGpByPartner(
+                { ...u, gpHistory: nextHistory },
+                S.partners,
+              );
               S.upd(u.id, {
-                gp: (u.gp ?? 0) + finalPts,
-                gpHistory: [entry, ...(u.gpHistory || [])],
+                gp: nextGpByPartner["hezi"] ?? u.gp ?? 0,
+                gpByPartner: nextGpByPartner,
+                gpHistory: nextHistory,
               });
               S.say(
-                `${u.nome}: +${finalPts} GP (${hpReason}${isSub ? " · 2x Assinante" : ""}) ✓`,
+                `${u.nome}: +${hpAmount} GP em ${gpWalletId === "hezi" ? "Passe Global HEZI" : targetPrt?.name || gpWalletId} (${hpReason}) ✓`,
               );
             }}
             c={OB}
           >
-            Adicionar +{u.tipo === "aluno" && u.st !== "ex_aluno" ? hpAmount * 2 : hpAmount} GP
+            Adicionar +{hpAmount} GP
           </Btn>
 
           {/* Histórico de ganhos de GP */}
@@ -965,6 +1002,7 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
 
   const [hpAmount, setHpAmount] = useState<number>(5);
   const [hpReason, setHpReason] = useState<string>("MVP da semana");
+  const [gpWalletId, setGpWalletId] = useState<string>("hezi");
   const [subMode, setSubMode] = useState<"lista" | "avaliar">("lista");
 
   const handleCreateMockUser = (e: React.FormEvent) => {
@@ -1475,7 +1513,26 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
               Lançar Grind Points:{" "}
               <span className="text-[#FF5400]">{u.nome}</span>
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div>
+                <label className="text-[11px] font-bold text-[#6E7381] block mb-1">
+                  Carteira (Passe)
+                </label>
+                <select
+                  value={gpWalletId}
+                  onChange={(e) => setGpWalletId(e.target.value)}
+                  className="w-full bg-[#F4F5F7] rounded-xl px-3 py-2.5 text-sm font-semibold outline-none"
+                >
+                  <option value="hezi">Passe Global HEZI</option>
+                  {S.partners
+                    .filter((p) => p.modules.heziPass)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
               <div>
                 <label className="text-[11px] font-bold text-[#6E7381] block mb-1">
                   Quantidade de GP
@@ -1505,27 +1562,40 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
             </div>
             <Btn
               onClick={() => {
-                const isSub = u.tipo === "aluno" && u.st !== "ex_aluno";
-                const finalPts = isSub ? hpAmount * 2 : hpAmount;
+                const targetPrt = S.partners.find((p) => p.id === gpWalletId);
+                const seasonId =
+                  gpWalletId === "hezi"
+                    ? "2026-T1"
+                    : targetPrt?.gpConfig?.seasonId || "2026-T1";
+                const nowTs = Date.now();
                 const entry = {
-                  id: `gp-${Date.now()}`,
-                  amount: finalPts,
+                  id: `gp-${nowTs}`,
+                  amount: hpAmount,
                   baseAmount: hpAmount,
                   reason: hpReason,
-                  date: new Date().toISOString(),
-                  doubled: isSub,
+                  date: new Date(nowTs).toISOString(),
+                  dateKey: getBrazilDateKey(nowTs),
+                  partnerId: gpWalletId,
+                  seasonId,
+                  doubled: false,
                 };
+                const nextHistory = [entry, ...(u.gpHistory || [])];
+                const nextGpByPartner = recomputeGpByPartner(
+                  { ...u, gpHistory: nextHistory },
+                  S.partners,
+                );
                 S.upd(u.id, {
-                  gp: (u.gp ?? 0) + finalPts,
-                  gpHistory: [entry, ...(u.gpHistory || [])],
+                  gp: nextGpByPartner["hezi"] ?? u.gp ?? 0,
+                  gpByPartner: nextGpByPartner,
+                  gpHistory: nextHistory,
                 });
                 S.say(
-                  `${u.nome}: +${finalPts} GP (${hpReason}${isSub ? " · 2x Assinante" : ""}) ✓`,
+                  `${u.nome}: +${hpAmount} GP em ${gpWalletId === "hezi" ? "Passe Global HEZI" : targetPrt?.name || gpWalletId} (${hpReason}) ✓`,
                 );
               }}
               c={OB}
             >
-              Adicionar +{u.tipo === "aluno" && u.st !== "ex_aluno" ? hpAmount * 2 : hpAmount} GP
+              Adicionar +{hpAmount} GP
             </Btn>
 
             {/* Histórico de ganhos de GP */}
@@ -2760,6 +2830,10 @@ function ParceirosPanel({ S }: { S: AppContextProps }) {
       monthKey: string;
       activeStudentsCount: number;
       totalCheckins: number;
+      trainingActiveStudentsCount?: number;
+      trainingCheckins?: number;
+      eventActiveStudentsCount?: number;
+      eventCheckins?: number;
     }>
   >([]);
 
@@ -2798,7 +2872,7 @@ function ParceirosPanel({ S }: { S: AppContextProps }) {
               📊 Faturamento · Alunos Ativos do Mês (Log Imutável)
             </p>
             <p className="text-[11px] text-[#6E7381]">
-              Consolidado automaticamente por check-ins confirmados no mês (à prova de alteração manual de status).
+              Separado por origem: Treinos (faturável por aluno ativo) vs. Eventos/Peladas (Pacote 1 gratuito).
             </p>
           </div>
           <input
@@ -2816,17 +2890,27 @@ function ParceirosPanel({ S }: { S: AppContextProps }) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {billingSummary.map((b) => {
               const p = S.partners.find((x) => x.id === b.partnerId);
+              const trStudents = b.trainingActiveStudentsCount ?? 0;
+              const trCheckins = b.trainingCheckins ?? 0;
+              const evStudents = b.eventActiveStudentsCount ?? 0;
+              const evCheckins = b.eventCheckins ?? 0;
               return (
                 <div
                   key={b.partnerId}
-                  className="rounded-xl bg-[#F4F5F7] px-3 py-2.5 flex items-center justify-between text-xs"
+                  className="rounded-xl bg-[#F4F5F7] px-3 py-2.5 space-y-1 text-xs"
                 >
-                  <span className="font-extrabold text-[#111317] truncate">
-                    {p?.name || b.partnerId}
-                  </span>
-                  <span className="font-extrabold text-[#FF5400] shrink-0">
-                    {b.activeStudentsCount} ativo(s) · {b.totalCheckins} check-ins
-                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-extrabold text-[#111317] truncate">
+                      {p?.name || b.partnerId}
+                    </span>
+                    <span className="font-extrabold text-[#FF5400] shrink-0">
+                      {trStudents} faturável(is)
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-[#6E7381]">
+                    <span>Treinos: {trStudents} aluno(s) · {trCheckins} check-in(s)</span>
+                    <span>Eventos/Pelada: {evStudents} · {evCheckins}</span>
+                  </div>
                 </div>
               );
             })}
@@ -3121,6 +3205,16 @@ function ParceirosPanel({ S }: { S: AppContextProps }) {
                       </div>
                     )}
                   </div>
+                )}
+
+                {isEditing && p.modules.heziPass && (
+                  <PartnerGpConfigCard
+                    partner={p}
+                    onSave={(gpConfig) => {
+                      S.updPartner(p.id, { gpConfig });
+                      S.say(`Hezi Pass de "${p.name}" atualizado!`);
+                    }}
+                  />
                 )}
               </div>
             );

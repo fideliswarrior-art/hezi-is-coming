@@ -21,11 +21,14 @@ import {
   resetPeladaInSupabase,
 } from "./lib/db/supabase";
 import { hashPassword, isPasswordHashed, verifyPassword } from "./lib/hezi/security";
-import type {
-  HeziUser,
-  HeziEventItem,
-  HeziNotification,
-  BillingActivityLog,
+import {
+  getBrazilDateKey,
+  hasConfirmedTrainingCheckinToday,
+  recomputeGpByPartner,
+  type HeziUser,
+  type HeziEventItem,
+  type HeziNotification,
+  type BillingActivityLog,
 } from "./lib/hezi/store";
 
 interface SessionTokenPayload {
@@ -90,11 +93,30 @@ function sanitizeSyncPayload(payload: any, session: SessionTokenPayload | null =
           (u.basePartnerId === session.partnerId ||
             partnerEventUserIds.has(Number(u.id)));
 
-        if (isGlobalStaff || isSelf || isPartnerAthlete) {
+        if (isGlobalStaff || isSelf) {
           return withoutSecrets;
         }
 
-        // LGPD: strip PII for visitors, other users, and other partners
+        if (isPartnerAthlete && session?.partnerId) {
+          const pid = session.partnerId;
+          const heziGp = Number(u.gpByPartner?.["hezi"] ?? u.gp ?? 0);
+          const scopedGpByPartner: Record<string, number> = { hezi: heziGp };
+          if (u.gpByPartner && typeof u.gpByPartner[pid] === "number") {
+            scopedGpByPartner[pid] = u.gpByPartner[pid];
+          }
+          const scopedHistory = Array.isArray(u.gpHistory)
+            ? u.gpHistory.filter(
+                (h: any) => (h.partnerId || "hezi") === pid || (h.partnerId || "hezi") === "hezi",
+              )
+            : undefined;
+          return {
+            ...withoutSecrets,
+            gpByPartner: scopedGpByPartner,
+            gpHistory: scopedHistory,
+          };
+        }
+
+        // LGPD: strip PII, training gpHistory, and project gpByPartner for visitors/other users/other partners
         const {
           email: _em,
           wpp: _w,
@@ -104,9 +126,15 @@ function sanitizeSyncPayload(payload: any, session: SessionTokenPayload | null =
           autorizacaoImagem: _ai,
           autorizacaoImagemData: _aid,
           evalDraft: _ed,
+          gpHistory: _gh,
+          gpByPartner: _gbp,
           ...publicSafeUser
         } = withoutSecrets;
-        return publicSafeUser;
+        const publicHeziGp = Number(u.gpByPartner?.["hezi"] ?? u.gp ?? 0);
+        return {
+          ...publicSafeUser,
+          gpByPartner: { hezi: publicHeziGp },
+        };
       })
     : payload.hezi.users;
 
@@ -663,71 +691,141 @@ export default {
           });
         }
 
-        const isGlobalStaff = session.role === "admin" || session.role === "professor";
-        const isPartnerAllowed =
-          session.role === "partner" &&
-          Boolean(session.partnerId) &&
-          (() => {
-            const prt = partnersList.find((p) => p.id === session.partnerId);
-            return Boolean(
-              prt?.active &&
-                prt?.modules?.training &&
-                targetUser.basePartnerId === session.partnerId,
-            );
-          })();
+        const resolvedPartnerId =
+          body.partnerId ||
+          (session.role === "partner" ? session.partnerId : targetUser.basePartnerId) ||
+          "";
+        if (!resolvedPartnerId) {
+          return new Response(JSON.stringify({ ok: false, error: "missing_partnerId" }), {
+            status: 400,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
 
-        if (!isGlobalStaff && !isPartnerAllowed) {
+        const partner = partnersList.find((p) => p.id === resolvedPartnerId);
+        if (!partner || !partner.active || !partner.modules?.training) {
+          return new Response(JSON.stringify({ ok: false, error: "partner_or_training_disabled" }), {
+            status: 403,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        const isGlobalStaff = session.role === "admin" || session.role === "professor";
+        const isPartnerOwner =
+          session.role === "partner" && session.partnerId === resolvedPartnerId;
+
+        if (!isGlobalStaff && !isPartnerOwner) {
           return new Response(JSON.stringify({ ok: false, error: "forbidden" }), {
             status: 403,
             headers: { "content-type": "application/json", "cache-control": "no-store" },
           });
         }
 
+        if (targetUser.basePartnerId !== resolvedPartnerId) {
+          return new Response(JSON.stringify({ ok: false, error: "student_not_linked" }), {
+            status: 403,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
         const nowTs = Date.now();
-        const pts = Math.max(1, Number(body.points ?? 5));
-        const gpEntry = {
-          id: `gp-tr-${nowTs}-${targetUser.id}`,
-          amount: pts,
-          baseAmount: pts,
-          reason: body.reason || "Check-in de Treino",
-          date: new Date(nowTs).toLocaleDateString("pt-BR"),
-          doubled: false,
+        const dateKey = getBrazilDateKey(nowTs);
+        const existingBillingLogs: BillingActivityLog[] = Array.isArray(current?.hezi?.billingLogs)
+          ? current.hezi.billingLogs
+          : [];
+
+        if (
+          hasConfirmedTrainingCheckinToday(
+            targetUser,
+            resolvedPartnerId,
+            existingBillingLogs,
+            dateKey,
+          )
+        ) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "already_checked_in_today" }),
+            {
+              status: 409,
+              headers: { "content-type": "application/json", "cache-control": "no-store" },
+            },
+          );
+        }
+
+        const hasPassModule = Boolean(partner.modules?.heziPass);
+        const configuredCheckinGp = Math.max(
+          1,
+          Math.round(Number(partner.gpConfig?.checkinGp) || 10),
+        );
+        const pts = hasPassModule
+          ? Math.max(1, Math.round(Number(body.points ?? configuredCheckinGp) || configuredCheckinGp))
+          : 0;
+        const seasonId = partner.gpConfig?.seasonId || "2026-T1";
+
+        const gpEntry =
+          pts > 0
+            ? {
+                id: `gp-tr-${nowTs}-${targetUser.id}`,
+                amount: pts,
+                baseAmount: pts,
+                reason: body.reason || `Check-in de Treino · ${partner.name}`,
+                date: new Date(nowTs).toLocaleDateString("pt-BR", {
+                  timeZone: "America/Sao_Paulo",
+                }),
+                dateKey,
+                partnerId: resolvedPartnerId,
+                seasonId,
+                doubled: false,
+              }
+            : null;
+
+        const nextHistory = gpEntry
+          ? [gpEntry, ...(targetUser.gpHistory || [])]
+          : targetUser.gpHistory || [];
+        const tempUser: HeziUser = {
+          ...targetUser,
+          of: (targetUser.of ?? 0) + 1,
+          gpHistory: nextHistory,
+        };
+        const nextGpByPartner = recomputeGpByPartner(tempUser, partnersList);
+        const updatedUser: HeziUser = {
+          ...tempUser,
+          gpByPartner: nextGpByPartner,
+          gp: nextGpByPartner["hezi"] ?? targetUser.gp ?? 0,
         };
 
-        const updatedUser: HeziUser = {
-          ...targetUser,
-          gp: (targetUser.gp ?? 0) + pts,
-          gpHistory: [gpEntry, ...(targetUser.gpHistory || [])],
-        };
         const nextUsers = usersList.map((u) => (u.id === targetUser.id ? updatedUser : u));
         const nextHezi = { ...current.hezi, users: nextUsers, lastModified: nowTs };
 
-        const resolvedPartnerId =
-          body.partnerId ||
-          (session.role === "partner" ? session.partnerId : targetUser.basePartnerId) ||
-          "hezi";
-        const d = new Date(nowTs);
-        const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        const [yr, mo] = dateKey.split("-");
+        const monthKey = `${yr}-${mo}`;
         const billingLog: BillingActivityLog = {
-          id: `bill-${nowTs}-${targetUser.id}-${resolvedPartnerId}`,
+          id: `bill-tr-${dateKey}-${targetUser.id}-${resolvedPartnerId}`,
           partnerId: resolvedPartnerId,
           userId: targetUser.id,
           userName: targetUser.nome,
           monthKey,
+          dateKey,
+          source: "training",
           activityType: "training_checkin",
           createdAt: nowTs,
         };
         appendBillingLog(billingLog);
-        const existingBillingLogs = Array.isArray(current?.hezi?.billingLogs)
-          ? current.hezi.billingLogs
-          : [];
-        (nextHezi as any).billingLogs = [...existingBillingLogs, billingLog];
+        (nextHezi as any).billingLogs = existingBillingLogs.some((b) => b.id === billingLog.id)
+          ? existingBillingLogs
+          : [...existingBillingLogs, billingLog];
 
         saveHeziStateToDb(nextHezi, nowTs);
         await saveHeziToSupabase(nextHezi, nowTs);
 
         return new Response(
-          JSON.stringify({ ok: true, user: updatedUser, billingLog, updatedAt: nowTs }),
+          JSON.stringify({
+            ok: true,
+            gpAwarded: pts,
+            dateKey,
+            user: updatedUser,
+            billingLog,
+            updatedAt: nowTs,
+          }),
           {
             status: 200,
             headers: { "content-type": "application/json", "cache-control": "no-store" },
@@ -973,10 +1071,13 @@ export default {
           });
         }
         const nowTs = Date.now();
-        const d = new Date(nowTs);
-        const monthKey =
-          body.monthKey ||
-          `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        const dateKey = body.dateKey || getBrazilDateKey(nowTs);
+        const [yr, mo] = dateKey.split("-");
+        const monthKey = body.monthKey || `${yr}-${mo}`;
+        const activityType = body.activityType || "event_checkin";
+        const source =
+          body.source ||
+          (activityType === "training_checkin" ? "training" : "event");
 
         const entry: BillingActivityLog = {
           id: body.id || `bill-${nowTs}-${body.userId}-${body.partnerId}`,
@@ -984,7 +1085,9 @@ export default {
           userId: body.userId,
           userName: body.userName || `Atleta #${body.userId}`,
           monthKey,
-          activityType: body.activityType || "event_checkin",
+          dateKey,
+          source,
+          activityType,
           createdAt: nowTs,
         };
         appendBillingLog(entry);

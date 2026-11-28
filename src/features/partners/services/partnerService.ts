@@ -883,27 +883,21 @@ export const usePartnerStore = create<PartnerStoreState>()(
           return { ok: true, gpAwarded: existing.gp_awarded };
         }
 
-        // Trava Anti-Farm: máx 1 treino/dia e máx 3 treinos/7 dias creditando GP Global do Hezi Pass
-        const sevenDaysAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+        // Trava diária apenas (sem teto semanal e 100% 1x puro)
         const confirmedTodayAnyPartner = allCheckins.some(
           (c) => c.user_id === user_id && c.session_date === today && c.status === "confirmed" && c.gp_awarded > 0,
         );
-        const confirmedWeekCount = allCheckins.filter(
-          (c) =>
-            c.user_id === user_id &&
-            c.status === "confirmed" &&
-            c.gp_awarded > 0 &&
-            new Date(c.created_at).getTime() >= sevenDaysAgoMs,
-        ).length;
 
-        let gpAwarded = isRegular ? 10 : 5;
+        const targetHeziPartner = (platform.partners || []).find((p) => p.id === partner_id);
+        const configuredCheckinGp = Math.max(
+          1,
+          Math.round(Number(targetHeziPartner?.gpConfig?.checkinGp) || 10),
+        );
+        let gpAwarded = targetHeziPartner?.modules?.heziPass === false ? 0 : configuredCheckinGp;
         let cappedReason: string | undefined;
         if (confirmedTodayAnyPartner) {
           gpAwarded = 0;
-          cappedReason = "Limite diário de GP global de treino já atingido hoje (ofensiva mantida).";
-        } else if (confirmedWeekCount >= 3) {
-          gpAwarded = 0;
-          cappedReason = "Teto semanal de 3 treinos com GP global atingido (ofensiva mantida).";
+          cappedReason = "Limite diário de GP de treino já atingido hoje (ofensiva mantida).";
         }
 
         if (existing) {
@@ -937,23 +931,27 @@ export const usePartnerStore = create<PartnerStoreState>()(
         }
 
         if (student) {
+          const seasonId = targetHeziPartner?.gpConfig?.seasonId || "2026-T1";
+          const nextHistory =
+            gpAwarded > 0
+              ? [
+                  {
+                    id: `gp-tr-${Date.now()}-${student.id}`,
+                    amount: gpAwarded,
+                    baseAmount: gpAwarded,
+                    reason: "Presença confirmada no treino",
+                    date: new Date().toLocaleDateString("pt-BR"),
+                    dateKey: today,
+                    partnerId: partner_id,
+                    seasonId,
+                    doubled: false,
+                  },
+                  ...(student.gpHistory || []),
+                ]
+              : student.gpHistory;
           platform.updUser(student.id, {
-            gp: (student.gp ?? 0) + gpAwarded,
             of: confirmedTodayAnyPartner ? (student.of ?? 0) : (student.of ?? 0) + 1,
-            gpHistory:
-              gpAwarded > 0
-                ? [
-                    {
-                      id: `gp-treino-${Date.now()}`,
-                      amount: gpAwarded,
-                      baseAmount: 5,
-                      reason: "Presença confirmada no treino",
-                      date: new Date().toLocaleDateString("pt-BR"),
-                      doubled: isRegular,
-                    },
-                    ...(student.gpHistory || []),
-                  ]
-                : student.gpHistory,
+            gpHistory: nextHistory,
           });
         }
 

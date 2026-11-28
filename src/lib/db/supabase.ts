@@ -53,9 +53,46 @@ export async function saveHeziToSupabase(
         : [];
 
       const existingMap = new Map(existingUsers.map((u) => [u.id, u]));
+      const existingPartners: any[] = Array.isArray((hezi as any).partners)
+        ? (hezi as any).partners
+        : Array.isArray(existingState?.payload?.partners)
+          ? existingState.payload.partners
+          : [];
+
       mergedUsers = mergedUsers.map((u) => {
         const prev = existingMap.get(u.id);
         if (!prev) return u;
+        const gpHistMap = new Map<string, NonNullable<HeziUser["gpHistory"]>[number]>();
+        for (const item of u.gpHistory || []) {
+          if (item?.id) gpHistMap.set(item.id, item);
+        }
+        for (const item of prev.gpHistory || []) {
+          if (item?.id && !gpHistMap.has(item.id)) gpHistMap.set(item.id, item);
+        }
+        const mergedGpHistory = Array.from(gpHistMap.values());
+        const mergedGpByPartner: Record<string, number> = {
+          ...(prev.gpByPartner || {}),
+          ...(u.gpByPartner || {}),
+        };
+        if (mergedGpHistory.length > 0) {
+          const allPids = new Set<string>(["hezi", ...Object.keys(mergedGpByPartner)]);
+          for (const h of mergedGpHistory) allPids.add(h.partnerId || "hezi");
+          for (const pid of allPids) {
+            const entries = mergedGpHistory.filter((h) => (h.partnerId || "hezi") === pid);
+            if (entries.length > 0) {
+              const prt = existingPartners.find((p) => p.id === pid);
+              const sid = pid === "hezi" ? "2026-T1" : prt?.gpConfig?.seasonId || "2026-T1";
+              const seasonEntries = entries.filter((h) => (h.seasonId || "2026-T1") === sid);
+              mergedGpByPartner[pid] = Math.max(
+                0,
+                seasonEntries.reduce((acc, h) => acc + (Number(h.amount) || 0), 0),
+              );
+            }
+          }
+        } else if (mergedGpByPartner["hezi"] === undefined && (prev.gp ?? u.gp)) {
+          mergedGpByPartner["hezi"] = Math.max(0, Number(prev.gp ?? u.gp ?? 0));
+        }
+
         return {
           ...u,
           senha: u.senha ?? prev.senha,
@@ -69,6 +106,9 @@ export async function saveHeziToSupabase(
           autorizacaoImagem: u.autorizacaoImagem ?? prev.autorizacaoImagem,
           autorizacaoImagemData: u.autorizacaoImagemData ?? prev.autorizacaoImagemData,
           evalDraft: u.evalDraft ?? prev.evalDraft,
+          gpHistory: mergedGpHistory.length > 0 ? mergedGpHistory : u.gpHistory,
+          gpByPartner: mergedGpByPartner,
+          gp: mergedGpByPartner["hezi"] ?? u.gp ?? prev.gp ?? 0,
         };
       });
 

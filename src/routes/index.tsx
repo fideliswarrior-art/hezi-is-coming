@@ -67,6 +67,8 @@ import {
   formatTimeHHMM,
   isActiveSubscriber,
   getEventEntryPoints,
+  getBrazilDateKey,
+  recomputeGpByPartner,
   type CatKey,
   type NanoKey,
   type HeziUser,
@@ -589,27 +591,52 @@ function HeziSuperApp() {
             partnerId: targetEv.partnerId,
             userId: targetUser.id,
             userName: targetUser.nome,
+            source: "event",
             activityType: "event_checkin",
           }),
         }).catch(() => {});
       }
 
       const nowTs = Date.now();
+      const eventPartner = targetEv.partnerId
+        ? partners.find((p) => p.id === targetEv.partnerId)
+        : undefined;
+      const shouldCreditEventGp =
+        !targetEv.partnerId || Boolean(eventPartner?.modules?.heziPass);
+      const walletId = targetEv.partnerId || "hezi";
+      const seasonId =
+        walletId === "hezi"
+          ? "2026-T1"
+          : eventPartner?.gpConfig?.seasonId || "2026-T1";
+      const eventPts = targetEv.partnerId
+        ? Math.max(0, Number(eventPartner?.gpConfig?.pickupGp ?? pts))
+        : pts;
 
-      if (!alreadyRewarded) {
+      if (!alreadyRewarded && shouldCreditEventGp && eventPts > 0) {
         // Libera Grind Points (GP) apenas na PRIMEIRA vez que o usuário entra neste evento!
         markEventRewarded(targetEv.id, targetUser.id);
         const gpEntry = {
           id: `gp-ev-${nowTs}-${targetUser.id}`,
-          amount: pts,
-          baseAmount: pts,
+          amount: eventPts,
+          baseAmount: eventPts,
           reason: `Check-in: ${targetEv.t}`,
-          date: new Date().toLocaleDateString("pt-BR"),
+          date: new Date(nowTs).toLocaleDateString("pt-BR", {
+            timeZone: "America/Sao_Paulo",
+          }),
+          dateKey: getBrazilDateKey(nowTs),
+          partnerId: walletId,
+          seasonId,
           doubled: false,
         };
+        const nextHistory = [gpEntry, ...(targetUser.gpHistory || [])];
+        const nextGpByPartner = recomputeGpByPartner(
+          { ...targetUser, gpHistory: nextHistory },
+          partners,
+        );
         updUser(targetUser.id, {
-          gp: (targetUser.gp ?? 0) + pts,
-          gpHistory: [gpEntry, ...(targetUser.gpHistory || [])],
+          gp: nextGpByPartner["hezi"] ?? targetUser.gp ?? 0,
+          gpByPartner: nextGpByPartner,
+          gpHistory: nextHistory,
         });
 
         addNotification({

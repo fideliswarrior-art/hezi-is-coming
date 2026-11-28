@@ -77,11 +77,14 @@ import {
   formatTimeHHMM,
   isActiveSubscriber,
   getEventEntryPoints,
+  buildDefaultGpConfig,
+  getUserSeasonGp,
   type CatKey,
   type NanoKey,
   type HeziUser,
   type HeziEventItem,
   type HeziNotification,
+  type HeziPartner,
 } from "@/lib/hezi/store";
 import {
   usePelada,
@@ -99,76 +102,144 @@ import { C, OB, btBase, Btn, Chip, Hd } from "@/components/hezi/shared";
 import { Av, GRN, RED, AVATAR_ICONS, compressImageFileToDataUrl } from "@/routes/index";
 import { sanitizeUsername, validatePasswordRules, formatDateInput } from "./AuthComponents";
 
-export function Pass({ u }: { u: HeziUser }) {
-  const gpVal = u.gp ?? 0;
-  const nx = PASS.find((p) => gpVal < p[0]);
+export function Pass({
+  u,
+  partners = [],
+  selectedWalletId,
+  onSelectWallet,
+}: {
+  u: HeziUser;
+  partners?: HeziPartner[];
+  selectedWalletId?: string;
+  onSelectWallet?: (id: string) => void;
+}) {
+  const linkedPartner = u.basePartnerId
+    ? partners.find((p) => p.id === u.basePartnerId && p.active && p.modules?.heziPass)
+    : undefined;
+
+  const [internalWalletId, setInternalWalletId] = useState<string>(
+    () => linkedPartner?.id || "hezi",
+  );
+  const activeWalletId = selectedWalletId ?? internalWalletId;
+  const setWalletId = (id: string) => {
+    setInternalWalletId(id);
+    onSelectWallet?.(id);
+  };
+
+  const activePartner =
+    activeWalletId !== "hezi"
+      ? partners.find((p) => p.id === activeWalletId && p.active && p.modules?.heziPass)
+      : undefined;
+
+  const effectiveWalletId = activePartner ? activePartner.id : "hezi";
+  const partnerCfg = activePartner
+    ? activePartner.gpConfig || buildDefaultGpConfig()
+    : null;
+  const seasonId = partnerCfg ? partnerCfg.seasonId : "2026-T1";
+
+  const gpVal = getUserSeasonGp(u, effectiveWalletId, seasonId);
+  const milestones: [number, string][] = partnerCfg
+    ? partnerCfg.rewards.map((rw) => [rw.targetGp, rw.title])
+    : PASS;
+
+  const nx = milestones.find((p) => gpVal < p[0]);
   const pct = nx ? Math.min(100, Math.round((gpVal / nx[0]) * 100)) : 100;
-  const subActive = isActiveSubscriber(u);
 
   return (
-    <div className={C + " p-4"}>
-      <div className="flex items-center justify-between mb-1.5">
-        <p className="font-extrabold text-[#111317] flex items-center gap-1.5">
-          <Trophy className="w-4 h-4 text-[#FF5400]" />
-          Hezi Pass · Temporada 1
-          {subActive && (
-            <span className="text-[10px] font-black uppercase bg-[#FFF4EE] text-[#FF5400] px-2 py-0.5 rounded-full">
-               2x Pontos
-            </span>
-          )}
-        </p>
-        <span className="n text-xs font-bold text-[#FF5400]">{pct}%</span>
-      </div>
-      <div className="h-3 rounded-full bg-[#F4F5F7] overflow-hidden">
-        <div
-          className="h-full bg-gradient-to-r from-[#FF5400] to-[#FF8800] rounded-full transition-all duration-700"
-          style={{ width: pct + "%" }}
-        />
-      </div>
-      <p className="text-xs text-[#6E7381] mt-2 mb-3">
-        <span className="n font-bold text-[#111317]">{gpVal}</span> GP (Grind Points)
-        acumulados ·{" "}
-        {nx
-          ? `faltam ${nx[0] - gpVal} GP para desbloquear o Nível ${PASS.indexOf(nx) + 1}`
-          : "Passe completo! "}
-      </p>
-      {PASS.map(([h, r], i) => {
-        const ok = gpVal >= h;
-        return (
-          <div
-            key={h}
+    <div className={C + " p-4 space-y-3"}>
+      {linkedPartner && (
+        <div className="flex items-center gap-1.5 bg-[#F4F5F7] p-1 rounded-xl">
+          <button
+            type="button"
+            onClick={() => setWalletId(linkedPartner.id)}
             className={
-              "flex items-center gap-3 py-2.5 border-t border-[#EAEBEF] " +
-              (ok ? "" : "opacity-75")
+              "flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-extrabold transition " +
+              (effectiveWalletId === linkedPartner.id
+                ? "bg-white text-[#FF5400] shadow-sm"
+                : "text-[#6E7381] hover:text-[#111317]")
             }
           >
-            <span
+            🏢 {linkedPartner.name}
+          </button>
+          <button
+            type="button"
+            onClick={() => setWalletId("hezi")}
+            className={
+              "flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-extrabold transition " +
+              (effectiveWalletId === "hezi"
+                ? "bg-white text-[#FF5400] shadow-sm"
+                : "text-[#6E7381] hover:text-[#111317]")
+            }
+          >
+            🔥 Passe Global HEZI
+          </button>
+        </div>
+      )}
+
+      <div>
+        <div className="flex items-center justify-between mb-1.5">
+          <p className="font-extrabold text-[#111317] flex items-center gap-1.5">
+            <Trophy className="w-4 h-4 text-[#FF5400]" />
+            {activePartner
+              ? `Passe · ${activePartner.name} (${seasonId})`
+              : "Hezi Pass · Temporada 1"}
+          </p>
+          <span className="n text-xs font-bold text-[#FF5400]">{pct}%</span>
+        </div>
+        <div className="h-3 rounded-full bg-[#F4F5F7] overflow-hidden">
+          <div
+            className="h-full bg-gradient-to-r from-[#FF5400] to-[#FF8800] rounded-full transition-all duration-700"
+            style={{ width: pct + "%" }}
+          />
+        </div>
+        <p className="text-xs text-[#6E7381] mt-2">
+          <span className="n font-bold text-[#111317]">{gpVal}</span> GP (Grind Points)
+          acumulados ·{" "}
+          {nx
+            ? `faltam ${nx[0] - gpVal} GP para desbloquear o Nível ${milestones.indexOf(nx) + 1}`
+            : "Passe completo!"}
+        </p>
+      </div>
+
+      <div>
+        {milestones.map(([h, r], i) => {
+          const ok = gpVal >= h;
+          return (
+            <div
+              key={`${i}-${h}`}
               className={
-                "w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 " +
-                (ok ? GRN : "bg-[#F4F5F7] text-[#6E7381]")
+                "flex items-center gap-3 py-2.5 border-t border-[#EAEBEF] " +
+                (ok ? "" : "opacity-75")
               }
             >
-              {ok ? "✓" : i + 1}
-            </span>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-bold text-[#111317]">
-                  Nível {i + 1} · <span className="n">{h} GP</span>
-                </p>
-                <span
-                  className={
-                    "text-xs font-extrabold uppercase px-2 py-0.5 rounded-full " +
-                    (ok ? GRN : "bg-[#F4F5F7] text-[#6E7381]")
-                  }
-                >
-                  {ok ? "Desbloqueado" : "Em progresso"}
-                </span>
+              <span
+                className={
+                  "w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 " +
+                  (ok ? GRN : "bg-[#F4F5F7] text-[#6E7381]")
+                }
+              >
+                {ok ? "✓" : i + 1}
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-bold text-[#111317]">
+                    Nível {i + 1} · <span className="n">{h} GP</span>
+                  </p>
+                  <span
+                    className={
+                      "text-xs font-extrabold uppercase px-2 py-0.5 rounded-full " +
+                      (ok ? GRN : "bg-[#F4F5F7] text-[#6E7381]")
+                    }
+                  >
+                    {ok ? "Desbloqueado" : "Em progresso"}
+                  </span>
+                </div>
+                <p className="text-xs text-[#6E7381]">{r}</p>
               </div>
-              <p className="text-xs text-[#6E7381]">{r}</p>
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -1010,6 +1081,12 @@ export function Painel({
   const partnerList = usePartnerStore((s) => s.partners);
   const [editOpen, setEditOpen] = useState(false);
   const [subTab, setSubTab] = useState<"perfil" | "pass">(initialSubTab);
+  const linkedPassPartner = u?.basePartnerId
+    ? S.partners.find((p) => p.id === u.basePartnerId && p.active && p.modules?.heziPass)
+    : undefined;
+  const [passWalletId, setPassWalletId] = useState<string>(
+    () => linkedPassPartner?.id || "hezi",
+  );
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -1060,23 +1137,44 @@ export function Painel({
             ← Voltar ao Perfil
           </button>
         </div>
-        <Pass u={u} />
+        <Pass
+          u={u}
+          partners={S.partners}
+          selectedWalletId={passWalletId}
+          onSelectWallet={setPassWalletId}
+        />
 
         {(() => {
-          const grindRanked = [...S.users].sort((a, b) => {
-            const diff = (b.gp ?? 0) - (a.gp ?? 0);
+          const activePassPartner =
+            passWalletId !== "hezi"
+              ? S.partners.find((p) => p.id === passWalletId && p.active && p.modules?.heziPass)
+              : undefined;
+          const rankWalletId = activePassPartner ? activePassPartner.id : "hezi";
+          const rankSeasonId = activePassPartner
+            ? activePassPartner.gpConfig?.seasonId || "2026-T1"
+            : "2026-T1";
+          const rankPool = activePassPartner
+            ? S.users.filter((x) => x.basePartnerId === activePassPartner.id)
+            : S.users;
+
+          const grindRanked = [...rankPool].sort((a, b) => {
+            const diff =
+              getUserSeasonGp(b, rankWalletId, rankSeasonId) -
+              getUserSeasonGp(a, rankWalletId, rankSeasonId);
             if (diff !== 0) return diff;
             return (a.nome || "").localeCompare(b.nome || "", "pt-BR");
           });
           const myGrindRank = grindRanked.findIndex((x) => x.id === u.id) + 1;
+          const myRankGp = getUserSeasonGp(u, rankWalletId, rankSeasonId);
           return (
             <div className={C + " p-4 space-y-2.5"}>
               <div>
                 <p className="font-extrabold text-sm text-[#111317]">
-                   Grind Points
+                  Grind Points · {activePassPartner ? activePassPartner.name : "Ranking Global HEZI"}
                 </p>
                 <p className="text-[11px] text-[#6E7381]">
-                  Líderes da temporada · Sua posição: #{myGrindRank} ({u.gp ?? 0} GP)
+                  Líderes da temporada ({rankSeasonId}) · Sua posição:{" "}
+                  {myGrindRank > 0 ? `#${myGrindRank}` : "—"} ({myRankGp} GP)
                 </p>
               </div>
               <div className="space-y-1.5 max-h-80 overflow-y-auto">
@@ -1086,6 +1184,7 @@ export function Painel({
                   const medal =
                     pos === 1 ? "" : pos === 2 ? "" : pos === 3 ? "" : `#${pos}`;
                   const nick = item.apelido?.trim() || (item.nome || "Atleta").split(" ")[0];
+                  const itemGp = getUserSeasonGp(item, rankWalletId, rankSeasonId);
                   return (
                     <div
                       key={item.id}
@@ -1108,7 +1207,7 @@ export function Painel({
                         )}
                       </span>
                       <span className="n font-extrabold text-xs text-[#10B981] shrink-0">
-                        {item.gp ?? 0} GP
+                        {itemGp} GP
                       </span>
                     </div>
                   );
@@ -1117,34 +1216,45 @@ export function Painel({
             </div>
           );
         })()}
-        {u.gpHistory && u.gpHistory.length > 0 && (
-          <div className={C + " p-3.5 space-y-2"}>
-            <p className="text-xs font-extrabold text-[#111317] uppercase">
-              Histórico de Grind Points ({u.gpHistory.length})
-            </p>
-            <div className="space-y-1.5 max-h-60 overflow-y-auto">
-              {u.gpHistory.map((h) => (
-                <div
-                  key={h.id}
-                  className="flex items-center justify-between text-xs bg-[#F4F5F7] rounded-lg px-2.5 py-1.5"
-                >
-                  <div>
-                    <span className="font-bold text-[#111317]">{h.reason}</span>
-                    {h.doubled && (
-                      <span className="ml-1 text-[10px] font-extrabold text-[#FF5400]">
-                        (2x Assinante)
+        {(() => {
+          const activePassPartner =
+            passWalletId !== "hezi"
+              ? S.partners.find((p) => p.id === passWalletId && p.active && p.modules?.heziPass)
+              : undefined;
+          const histWalletId = activePassPartner ? activePassPartner.id : "hezi";
+          const histSeasonId = activePassPartner
+            ? activePassPartner.gpConfig?.seasonId || "2026-T1"
+            : "2026-T1";
+          const filteredHistory = (u.gpHistory || []).filter(
+            (h) =>
+              (h.partnerId || "hezi") === histWalletId &&
+              (h.seasonId || "2026-T1") === histSeasonId,
+          );
+          if (filteredHistory.length === 0) return null;
+          return (
+            <div className={C + " p-3.5 space-y-2"}>
+              <p className="text-xs font-extrabold text-[#111317] uppercase">
+                Histórico de Grind Points ({filteredHistory.length})
+              </p>
+              <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                {filteredHistory.map((h) => (
+                  <div
+                    key={h.id}
+                    className="flex items-center justify-between text-xs bg-[#F4F5F7] rounded-lg px-2.5 py-1.5"
+                  >
+                    <div>
+                      <span className="font-bold text-[#111317]">{h.reason}</span>
+                      <span className="block text-[10px] text-[#6E7381]">
+                        {Number.isNaN(new Date(h.date).getTime()) ? h.date : new Date(h.date).toLocaleString("pt-BR")}
                       </span>
-                    )}
-                    <span className="block text-[10px] text-[#6E7381]">
-                      {Number.isNaN(new Date(h.date).getTime()) ? h.date : new Date(h.date).toLocaleString("pt-BR")}
-                    </span>
+                    </div>
+                    <span className="font-extrabold text-[#10B981]">+{h.amount} GP</span>
                   </div>
-                  <span className="font-extrabold text-[#10B981]">+{h.amount} GP</span>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
     );
   }

@@ -211,6 +211,8 @@ function getDb(): SqliteDatabase | null {
         user_id INTEGER NOT NULL,
         user_name TEXT NOT NULL,
         month_key TEXT NOT NULL,
+        date_key TEXT,
+        source TEXT,
         activity_type TEXT NOT NULL,
         created_at INTEGER NOT NULL
       );
@@ -224,6 +226,8 @@ function getDb(): SqliteDatabase | null {
       "ALTER TABLE events ADD COLUMN partner_id TEXT;",
       "ALTER TABLE events ADD COLUMN city TEXT;",
       "ALTER TABLE events ADD COLUMN court_master_enabled INTEGER NOT NULL DEFAULT 0;",
+      "ALTER TABLE billing_activity_logs ADD COLUMN date_key TEXT;",
+      "ALTER TABLE billing_activity_logs ADD COLUMN source TEXT;",
       "CREATE INDEX IF NOT EXISTS idx_users_tipo_st ON users(tipo, st);",
       "CREATE INDEX IF NOT EXISTS idx_users_hp_desc ON users(hp DESC);",
       "CREATE INDEX IF NOT EXISTS idx_users_updated_at ON users(updated_at DESC);",
@@ -710,6 +714,61 @@ export function loadFullSyncStateFromDb() {
   };
 }
 
+function mergeUserPreservingServerFields(
+  u: HeziUser,
+  prev: HeziUser,
+  partners: HeziPartner[],
+): HeziUser {
+  const gpHistMap = new Map<string, NonNullable<HeziUser["gpHistory"]>[number]>();
+  for (const item of u.gpHistory || []) {
+    if (item?.id) gpHistMap.set(item.id, item);
+  }
+  for (const item of prev.gpHistory || []) {
+    if (item?.id && !gpHistMap.has(item.id)) gpHistMap.set(item.id, item);
+  }
+  const mergedGpHistory = Array.from(gpHistMap.values());
+  const mergedGpByPartner: Record<string, number> = {
+    ...(prev.gpByPartner || {}),
+    ...(u.gpByPartner || {}),
+  };
+  if (mergedGpHistory.length > 0) {
+    const allPids = new Set<string>(["hezi", ...Object.keys(mergedGpByPartner)]);
+    for (const h of mergedGpHistory) allPids.add(h.partnerId || "hezi");
+    for (const pid of allPids) {
+      const entries = mergedGpHistory.filter((h) => (h.partnerId || "hezi") === pid);
+      if (entries.length > 0) {
+        const prt = partners.find((p) => p.id === pid);
+        const sid = pid === "hezi" ? "2026-T1" : prt?.gpConfig?.seasonId || "2026-T1";
+        const seasonEntries = entries.filter((h) => (h.seasonId || "2026-T1") === sid);
+        mergedGpByPartner[pid] = Math.max(
+          0,
+          seasonEntries.reduce((acc, h) => acc + (Number(h.amount) || 0), 0),
+        );
+      }
+    }
+  } else if (mergedGpByPartner["hezi"] === undefined && (prev.gp ?? u.gp)) {
+    mergedGpByPartner["hezi"] = Math.max(0, Number(prev.gp ?? u.gp ?? 0));
+  }
+
+  return {
+    ...u,
+    senha: u.senha ?? prev.senha,
+    verificationCode: u.verificationCode ?? prev.verificationCode,
+    resetCode: u.resetCode ?? prev.resetCode,
+    email: u.email ?? prev.email,
+    wpp: u.wpp ?? prev.wpp,
+    dataNascimento: u.dataNascimento ?? prev.dataNascimento,
+    instagram: u.instagram ?? prev.instagram,
+    nota: u.nota ?? prev.nota,
+    autorizacaoImagem: u.autorizacaoImagem ?? prev.autorizacaoImagem,
+    autorizacaoImagemData: u.autorizacaoImagemData ?? prev.autorizacaoImagemData,
+    evalDraft: u.evalDraft ?? prev.evalDraft,
+    gpHistory: mergedGpHistory.length > 0 ? mergedGpHistory : u.gpHistory,
+    gpByPartner: mergedGpByPartner,
+    gp: mergedGpByPartner["hezi"] ?? u.gp ?? prev.gp ?? 0,
+  };
+}
+
 export function saveHeziStateToDb(
   hezi: {
     users?: HeziUser[];
@@ -722,25 +781,12 @@ export function saveHeziStateToDb(
 ) {
   const db = getDb();
   if (!db) {
+    const partnersList = hezi.partners ?? memoryFallback.partners;
     if (hezi.users) {
       const existingMap = new Map(memoryFallback.users.map((u) => [u.id, u]));
       memoryFallback.users = hezi.users.map((u) => {
         const prev = existingMap.get(u.id);
-        if (!prev) return u;
-        return {
-          ...u,
-          senha: u.senha ?? prev.senha,
-          verificationCode: u.verificationCode ?? prev.verificationCode,
-          resetCode: u.resetCode ?? prev.resetCode,
-          email: u.email ?? prev.email,
-          wpp: u.wpp ?? prev.wpp,
-          dataNascimento: u.dataNascimento ?? prev.dataNascimento,
-          instagram: u.instagram ?? prev.instagram,
-          nota: u.nota ?? prev.nota,
-          autorizacaoImagem: u.autorizacaoImagem ?? prev.autorizacaoImagem,
-          autorizacaoImagemData: u.autorizacaoImagemData ?? prev.autorizacaoImagemData,
-          evalDraft: u.evalDraft ?? prev.evalDraft,
-        };
+        return prev ? mergeUserPreservingServerFields(u, prev, partnersList) : u;
       });
     }
     if (hezi.evs) memoryFallback.evs = hezi.evs;
@@ -751,24 +797,24 @@ export function saveHeziStateToDb(
   }
   const existingUsers = readUsersFromDb(db);
   const existingMap = new Map(existingUsers.map((u) => [u.id, u]));
+  const partnersRow = prepareCached(
+    db,
+    "SELECT payload_json FROM partners_state WHERE id = 1",
+  ).get() as { payload_json: string } | undefined;
+  let existingPartners: HeziPartner[] = [];
+  if (partnersRow?.payload_json) {
+    try {
+      existingPartners = JSON.parse(partnersRow.payload_json) as HeziPartner[];
+    } catch {
+      existingPartners = [];
+    }
+  }
+  const partnersList = hezi.partners ?? existingPartners;
+
   const currentUsers = hezi.users
     ? hezi.users.map((u) => {
         const prev = existingMap.get(u.id);
-        if (!prev) return u;
-        return {
-          ...u,
-          senha: u.senha ?? prev.senha,
-          verificationCode: u.verificationCode ?? prev.verificationCode,
-          resetCode: u.resetCode ?? prev.resetCode,
-          email: u.email ?? prev.email,
-          wpp: u.wpp ?? prev.wpp,
-          dataNascimento: u.dataNascimento ?? prev.dataNascimento,
-          instagram: u.instagram ?? prev.instagram,
-          nota: u.nota ?? prev.nota,
-          autorizacaoImagem: u.autorizacaoImagem ?? prev.autorizacaoImagem,
-          autorizacaoImagemData: u.autorizacaoImagemData ?? prev.autorizacaoImagemData,
-          evalDraft: u.evalDraft ?? prev.evalDraft,
-        };
+        return prev ? mergeUserPreservingServerFields(u, prev, partnersList) : u;
       })
     : existingUsers;
   const currentEvs = hezi.evs ?? readEventsFromDb(db);
@@ -800,10 +846,20 @@ export function saveHeziStateToDb(
 }
 
 export function appendBillingLog(entry: BillingActivityLog): void {
+  const source =
+    entry.source ||
+    (entry.activityType === "training_checkin" ? "training" : "event");
+  const dateKey =
+    entry.dateKey ||
+    new Date(entry.createdAt).toLocaleDateString("en-CA", {
+      timeZone: "America/Sao_Paulo",
+    });
+  const normalized: BillingActivityLog = { ...entry, source, dateKey };
+
   const db = getDb();
   if (!db) {
-    if (!memoryFallback.billingLogs.some((b) => b.id === entry.id)) {
-      memoryFallback.billingLogs.push(entry);
+    if (!memoryFallback.billingLogs.some((b) => b.id === normalized.id)) {
+      memoryFallback.billingLogs.push(normalized);
     }
     return;
   }
@@ -811,17 +867,19 @@ export function appendBillingLog(entry: BillingActivityLog): void {
     db,
     `
     INSERT OR IGNORE INTO billing_activity_logs
-      (id, partner_id, user_id, user_name, month_key, activity_type, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+      (id, partner_id, user_id, user_name, month_key, date_key, source, activity_type, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `,
   ).run(
-    entry.id,
-    entry.partnerId,
-    entry.userId,
-    entry.userName,
-    entry.monthKey,
-    entry.activityType,
-    entry.createdAt,
+    normalized.id,
+    normalized.partnerId,
+    normalized.userId,
+    normalized.userName,
+    normalized.monthKey,
+    normalized.dateKey,
+    normalized.source,
+    normalized.activityType,
+    normalized.createdAt,
   );
 }
 
@@ -833,12 +891,18 @@ export function getBillingSummary(
   monthKey: string;
   activeStudentsCount: number;
   totalCheckins: number;
+  trainingActiveStudentsCount: number;
+  trainingCheckins: number;
+  eventActiveStudentsCount: number;
+  eventCheckins: number;
   studentIds: number[];
 }> {
   const db = getDb();
   const rows: Array<{
     partner_id: string;
     user_id: number;
+    source: string | null;
+    activity_type: string;
   }> = !db
     ? memoryFallback.billingLogs
         .filter(
@@ -846,29 +910,58 @@ export function getBillingSummary(
             b.monthKey === monthKey &&
             (!partnerId || b.partnerId === partnerId),
         )
-        .map((b) => ({ partner_id: b.partnerId, user_id: b.userId }))
+        .map((b) => ({
+          partner_id: b.partnerId,
+          user_id: b.userId,
+          source: b.source ?? null,
+          activity_type: b.activityType,
+        }))
     : (prepareCached(
         db,
         partnerId
-          ? "SELECT partner_id, user_id FROM billing_activity_logs WHERE month_key = ? AND partner_id = ?"
-          : "SELECT partner_id, user_id FROM billing_activity_logs WHERE month_key = ?",
+          ? "SELECT partner_id, user_id, source, activity_type FROM billing_activity_logs WHERE month_key = ? AND partner_id = ?"
+          : "SELECT partner_id, user_id, source, activity_type FROM billing_activity_logs WHERE month_key = ?",
       ).all(...(partnerId ? [monthKey, partnerId] : [monthKey])) as Array<{
         partner_id: string;
         user_id: number;
+        source: string | null;
+        activity_type: string;
       }>);
 
   const byPartner = new Map<
     string,
-    { studentIds: Set<number>; totalCheckins: number }
+    {
+      studentIds: Set<number>;
+      totalCheckins: number;
+      trainingStudentIds: Set<number>;
+      trainingCheckins: number;
+      eventStudentIds: Set<number>;
+      eventCheckins: number;
+    }
   >();
   for (const r of rows) {
     const pid = String(r.partner_id);
     const entry = byPartner.get(pid) ?? {
       studentIds: new Set<number>(),
       totalCheckins: 0,
+      trainingStudentIds: new Set<number>(),
+      trainingCheckins: 0,
+      eventStudentIds: new Set<number>(),
+      eventCheckins: 0,
     };
-    entry.studentIds.add(Number(r.user_id));
+    const uid = Number(r.user_id);
+    entry.studentIds.add(uid);
     entry.totalCheckins += 1;
+    const isTraining =
+      r.source === "training" ||
+      (!r.source && r.activity_type === "training_checkin");
+    if (isTraining) {
+      entry.trainingStudentIds.add(uid);
+      entry.trainingCheckins += 1;
+    } else {
+      entry.eventStudentIds.add(uid);
+      entry.eventCheckins += 1;
+    }
     byPartner.set(pid, entry);
   }
 
@@ -877,6 +970,10 @@ export function getBillingSummary(
     monthKey,
     activeStudentsCount: info.studentIds.size,
     totalCheckins: info.totalCheckins,
+    trainingActiveStudentsCount: info.trainingStudentIds.size,
+    trainingCheckins: info.trainingCheckins,
+    eventActiveStudentsCount: info.eventStudentIds.size,
+    eventCheckins: info.eventCheckins,
     studentIds: Array.from(info.studentIds),
   }));
 }

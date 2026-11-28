@@ -309,6 +309,24 @@ export const PARTNER_PACKAGE_PRESETS: Record<
   },
 };
 
+export interface HeziPartnerGpReward {
+  id: string;
+  level: number;
+  targetGp: number;
+  title: string;
+}
+
+export interface HeziPartnerGpConfig {
+  seasonId: string;
+  studentsCount: number;
+  classesCount: number;
+  weeklySessions: number;
+  seasonWeeks: number;
+  checkinGp: number;
+  pickupGp: number;
+  rewards: HeziPartnerGpReward[];
+}
+
 export interface HeziPartner {
   id: string;
   name: string;
@@ -318,6 +336,7 @@ export interface HeziPartner {
   modules: PartnerModules;
   active: boolean;
   createdAt: number;
+  gpConfig?: HeziPartnerGpConfig;
 }
 
 export interface BillingActivityLog {
@@ -326,8 +345,120 @@ export interface BillingActivityLog {
   userId: number;
   userName: string;
   monthKey: string; // YYYY-MM
+  dateKey?: string; // YYYY-MM-DD (America/Sao_Paulo)
+  source?: "training" | "event";
   activityType: "training_checkin" | "event_checkin" | "active_enrollment";
   createdAt: number;
+}
+
+export function getBrazilDateKey(ts: number = Date.now()): string {
+  return new Date(ts).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+}
+
+function roundToMultipleOf5(val: number, minVal = 5): number {
+  return Math.max(minVal, Math.round(val / 5) * 5);
+}
+
+export function validateGpConfig(cfg: HeziPartnerGpConfig): HeziPartnerGpConfig {
+  const seasonId = (cfg.seasonId || "2026-T1").trim() || "2026-T1";
+  const studentsCount = Math.max(1, Math.round(Number(cfg.studentsCount) || 1));
+  const classesCount = Math.max(1, Math.round(Number(cfg.classesCount) || 1));
+  const weeklySessions = Math.max(1, Math.round(Number(cfg.weeklySessions) || 1));
+  const seasonWeeks = Math.max(1, Math.round(Number(cfg.seasonWeeks) || 12));
+  const checkinGp = Math.max(1, Math.round(Number(cfg.checkinGp) || 10));
+  const pickupGp = Math.max(0, Math.round(Number(cfg.pickupGp) || 0));
+
+  const rawRewards = Array.isArray(cfg.rewards) && cfg.rewards.length === 4
+    ? cfg.rewards
+    : buildDefaultGpConfig().rewards;
+
+  const rewards: HeziPartnerGpReward[] = [];
+  let prevTarget = 0;
+  for (let i = 0; i < 4; i++) {
+    const item = rawRewards[i] || { id: `rw-${i + 1}`, level: i + 1, targetGp: (i + 1) * 50, title: `Prêmio Nível ${i + 1}` };
+    const parsed = Math.max(1, Math.round(Number(item.targetGp) || 0));
+    const safeTarget = Math.max(prevTarget + 5, parsed);
+    prevTarget = safeTarget;
+    rewards.push({
+      id: item.id || `rw-${i + 1}`,
+      level: i + 1,
+      targetGp: safeTarget,
+      title: (item.title || `Prêmio Nível ${i + 1}`).trim(),
+    });
+  }
+
+  return {
+    seasonId,
+    studentsCount,
+    classesCount,
+    weeklySessions,
+    seasonWeeks,
+    checkinGp,
+    pickupGp,
+    rewards,
+  };
+}
+
+export function buildDefaultGpConfig(): HeziPartnerGpConfig {
+  return suggestPartnerGpConfig({
+    seasonId: "2026-T1",
+    studentsCount: 30,
+    classesCount: 2,
+    weeklySessions: 2,
+    seasonWeeks: 12,
+    checkinGp: 10,
+    pickupGp: 5,
+  });
+}
+
+export function suggestPartnerGpConfig(input: {
+  seasonId?: string;
+  studentsCount: number;
+  classesCount: number;
+  weeklySessions: number;
+  seasonWeeks: number;
+  checkinGp?: number;
+  pickupGp?: number;
+  existingTitles?: string[];
+}): HeziPartnerGpConfig {
+  const weeklySessions = Math.max(1, Math.round(Number(input.weeklySessions) || 2));
+  const seasonWeeks = Math.max(1, Math.round(Number(input.seasonWeeks) || 12));
+  const checkinGp = Math.max(1, Math.round(Number(input.checkinGp) || 10));
+  const pickupGp = Math.max(0, Math.round(Number(input.pickupGp) ?? 5));
+  const maxAttendance = weeklySessions * seasonWeeks;
+  const maxSeasonGp = maxAttendance * checkinGp;
+
+  const pcts = [0.25, 0.5, 0.75, 0.93];
+  const defaultTitles = [
+    "Nível 1 · Brinde / Meia Oficial",
+    "Nível 2 · Camiseta / Uniforme de Treino",
+    "Nível 3 · Destaque do Trimestre",
+    "Nível 4 · Prêmio Máximo da Temporada",
+  ];
+
+  let prev = 0;
+  const rewards: HeziPartnerGpReward[] = pcts.map((pct, idx) => {
+    const raw = roundToMultipleOf5(maxSeasonGp * pct, 5);
+    const targetGp = Math.max(prev + 5, raw);
+    prev = targetGp;
+    return {
+      id: `rw-${idx + 1}`,
+      level: idx + 1,
+      targetGp,
+      title: input.existingTitles?.[idx]?.trim() || defaultTitles[idx],
+    };
+  });
+
+  return validateGpConfig({
+    seasonId: input.seasonId || "2026-T1",
+    studentsCount: Math.max(1, Math.round(Number(input.studentsCount) || 30)),
+    classesCount: Math.max(1, Math.round(Number(input.classesCount) || 2)),
+    weeklySessions,
+    seasonWeeks,
+    checkinGp,
+    pickupGp,
+    rewards,
+  });
 }
 
 export interface HeziUser {
@@ -387,6 +518,7 @@ export interface HeziUser {
     doubled?: boolean;
   }[];
   gp?: number;
+  gpByPartner?: Record<string, number>;
   base_partner_id?: string | null;
   enrollment_status?: "none" | "regular" | "pendente" | "vencido";
   class_label?: string;
@@ -398,8 +530,77 @@ export interface HeziUser {
     baseAmount: number;
     reason: string;
     date: string;
+    dateKey?: string;
+    partnerId?: string;
+    seasonId?: string;
     doubled?: boolean;
   }[];
+}
+
+export function getUserSeasonGp(
+  u: HeziUser | null | undefined,
+  partnerId = "hezi",
+  seasonId?: string,
+): number {
+  if (!u) return 0;
+  const history = Array.isArray(u.gpHistory) ? u.gpHistory : [];
+  const partnerEntries = history.filter((h) => (h.partnerId || "hezi") === partnerId);
+
+  if (partnerEntries.length === 0) {
+    if (partnerId === "hezi" && (!seasonId || seasonId === "2026-T1")) {
+      return Math.max(0, Number(u.gpByPartner?.["hezi"] ?? u.gp ?? 0));
+    }
+    return 0;
+  }
+
+  const seasonEntries = seasonId
+    ? partnerEntries.filter((h) => (h.seasonId || "2026-T1") === seasonId)
+    : partnerEntries;
+
+  const total = seasonEntries.reduce((acc, h) => acc + (Number(h.amount) || 0), 0);
+  return Math.max(0, total);
+}
+
+export function recomputeGpByPartner(
+  u: HeziUser,
+  partners: HeziPartner[] = [],
+): Record<string, number> {
+  const next: Record<string, number> = { ...(u.gpByPartner || {}) };
+  next["hezi"] = getUserSeasonGp(u, "hezi", "2026-T1");
+  const partnerIds = new Set<string>(partners.map((p) => p.id));
+  if (u.basePartnerId) partnerIds.add(u.basePartnerId);
+  for (const h of u.gpHistory || []) {
+    if (h.partnerId && h.partnerId !== "hezi") partnerIds.add(h.partnerId);
+  }
+  for (const pid of partnerIds) {
+    const prt = partners.find((p) => p.id === pid);
+    const sid = prt?.gpConfig?.seasonId || "2026-T1";
+    next[pid] = getUserSeasonGp(u, pid, sid);
+  }
+  return next;
+}
+
+export function hasConfirmedTrainingCheckinToday(
+  u: HeziUser | null | undefined,
+  partnerId: string,
+  billingLogs: BillingActivityLog[] = [],
+  dateKey: string = getBrazilDateKey(),
+): boolean {
+  if (!u) return false;
+  const inHistory = (u.gpHistory || []).some(
+    (h) =>
+      (h.partnerId || "hezi") === partnerId &&
+      h.dateKey === dateKey &&
+      (h.id.startsWith("gp-tr-") || h.reason.toLowerCase().includes("check-in de treino")),
+  );
+  if (inHistory) return true;
+  return billingLogs.some(
+    (b) =>
+      b.partnerId === partnerId &&
+      b.userId === u.id &&
+      (b.source === "training" || b.activityType === "training_checkin") &&
+      (b.dateKey ? b.dateKey === dateKey : getBrazilDateKey(b.createdAt) === dateKey),
+  );
 }
 
 export interface HeziEventItem {
