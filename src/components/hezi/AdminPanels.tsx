@@ -2812,6 +2812,9 @@ export function BancoDados({ S }: { S: AppContextProps }) {
 }
 
 function ParceirosPanel({ S }: { S: AppContextProps }) {
+  const globalPassConfig = useHeziPlatform((st) => st.globalPassConfig);
+  const setGlobalPassConfig = useHeziPlatform((st) => st.setGlobalPassConfig);
+  const [showGlobalPassCfg, setShowGlobalPassCfg] = useState(false);
   const [name, setName] = useState("");
   const [city, setCity] = useState("");
   const [tier, setTier] = useState<PartnerPackageTier>("events_only");
@@ -2915,6 +2918,45 @@ function ParceirosPanel({ S }: { S: AppContextProps }) {
               );
             })}
           </div>
+        )}
+      </div>
+
+      <div className={C + " p-4 space-y-3"}>
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="font-extrabold text-sm text-[#111317]">
+              🔥 Passe Global HEZI (&ldquo;hezi&rdquo;) · Temporada {globalPassConfig?.seasonId || "2026-T1"}
+            </p>
+            <p className="text-[11px] text-[#6E7381]">
+              Configure prêmios oficiais e vire a temporada do Passe Global da HEZI sem mexer no código.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowGlobalPassCfg((v) => !v)}
+            className="px-3 py-1.5 rounded-xl bg-[#F4F5F7] text-xs font-extrabold text-[#111317] hover:bg-[#EAEBEF]"
+          >
+            {showGlobalPassCfg ? "Fechar" : "Configurar Passe Global"}
+          </button>
+        </div>
+        {showGlobalPassCfg && (
+          <PartnerGpConfigCard
+            partner={{
+              id: "hezi",
+              name: "Passe Global HEZI",
+              slug: "hezi",
+              city: "Global",
+              packageTier: "official_center",
+              modules: { events: true, training: true, heziPass: true, ovr: true },
+              active: true,
+              createdAt: 0,
+              gpConfig: globalPassConfig,
+            }}
+            onSave={(cfg) => {
+              setGlobalPassConfig(cfg);
+              S.say(`Passe Global HEZI (${cfg.seasonId}) atualizado!`);
+            }}
+          />
         )}
       </div>
 

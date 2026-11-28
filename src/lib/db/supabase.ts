@@ -58,6 +58,10 @@ export async function saveHeziToSupabase(
         : Array.isArray(existingState?.payload?.partners)
           ? existingState.payload.partners
           : [];
+      const globalSeasonId: string =
+        (hezi as any).globalPassConfig?.seasonId ||
+        existingState?.payload?.globalPassConfig?.seasonId ||
+        "2026-T1";
 
       mergedUsers = mergedUsers.map((u) => {
         const prev = existingMap.get(u.id);
@@ -70,6 +74,16 @@ export async function saveHeziToSupabase(
           if (item?.id && !gpHistMap.has(item.id)) gpHistMap.set(item.id, item);
         }
         const mergedGpHistory = Array.from(gpHistMap.values());
+
+        const claimedMap = new Map<string, NonNullable<HeziUser["claimedRewards"]>[number]>();
+        for (const item of u.claimedRewards || []) {
+          if (item?.id) claimedMap.set(item.id, item);
+        }
+        for (const item of prev.claimedRewards || []) {
+          if (item?.id && !claimedMap.has(item.id)) claimedMap.set(item.id, item);
+        }
+        const mergedClaimed = Array.from(claimedMap.values());
+
         const mergedGpByPartner: Record<string, number> = {
           ...(prev.gpByPartner || {}),
           ...(u.gpByPartner || {}),
@@ -81,12 +95,18 @@ export async function saveHeziToSupabase(
             const entries = mergedGpHistory.filter((h) => (h.partnerId || "hezi") === pid);
             if (entries.length > 0) {
               const prt = existingPartners.find((p) => p.id === pid);
-              const sid = pid === "hezi" ? "2026-T1" : prt?.gpConfig?.seasonId || "2026-T1";
+              const sid = pid === "hezi" ? globalSeasonId : prt?.gpConfig?.seasonId || "2026-T1";
               const seasonEntries = entries.filter((h) => (h.seasonId || "2026-T1") === sid);
-              mergedGpByPartner[pid] = Math.max(
+              let sum = Math.max(
                 0,
                 seasonEntries.reduce((acc, h) => acc + (Number(h.amount) || 0), 0),
               );
+              if (pid === "hezi" && sid === "2026-T1") {
+                const legacyGp = Number(prev.gp ?? u.gp ?? 0);
+                const hasNegative = seasonEntries.some((h) => Number(h.amount) < 0);
+                if (!hasNegative && legacyGp > sum) sum = legacyGp;
+              }
+              mergedGpByPartner[pid] = sum;
             }
           }
         } else if (mergedGpByPartner["hezi"] === undefined && (prev.gp ?? u.gp)) {
@@ -107,10 +127,15 @@ export async function saveHeziToSupabase(
           autorizacaoImagemData: u.autorizacaoImagemData ?? prev.autorizacaoImagemData,
           evalDraft: u.evalDraft ?? prev.evalDraft,
           gpHistory: mergedGpHistory.length > 0 ? mergedGpHistory : u.gpHistory,
+          claimedRewards: mergedClaimed.length > 0 ? mergedClaimed : u.claimedRewards,
           gpByPartner: mergedGpByPartner,
           gp: mergedGpByPartner["hezi"] ?? u.gp ?? prev.gp ?? 0,
         };
       });
+
+      if (!(hezi as any).globalPassConfig && existingState?.payload?.globalPassConfig) {
+        (hezi as any).globalPassConfig = existingState.payload.globalPassConfig;
+      }
 
       const incomingIds = new Set(mergedUsers.map((u) => u.id));
       for (const eu of existingUsers) {

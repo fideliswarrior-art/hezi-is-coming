@@ -126,6 +126,7 @@ export function Pass({
     onSelectWallet?.(id);
   };
 
+  const globalPassConfig = useHeziPlatform((s) => s.globalPassConfig);
   const activePartner =
     activeWalletId !== "hezi"
       ? partners.find((p) => p.id === activeWalletId && p.active && p.modules?.heziPass)
@@ -134,7 +135,7 @@ export function Pass({
   const effectiveWalletId = activePartner ? activePartner.id : "hezi";
   const partnerCfg = activePartner
     ? activePartner.gpConfig || buildDefaultGpConfig()
-    : null;
+    : globalPassConfig || null;
   const seasonId = partnerCfg ? partnerCfg.seasonId : "2026-T1";
 
   const gpVal = getUserSeasonGp(u, effectiveWalletId, seasonId);
@@ -182,7 +183,7 @@ export function Pass({
             <Trophy className="w-4 h-4 text-[#FF5400]" />
             {activePartner
               ? `Passe · ${activePartner.name} (${seasonId})`
-              : "Hezi Pass · Temporada 1"}
+              : `Hezi Pass · ${seasonId}`}
           </p>
           <span className="n text-xs font-bold text-[#FF5400]">{pct}%</span>
         </div>
@@ -204,6 +205,12 @@ export function Pass({
       <div>
         {milestones.map(([h, r], i) => {
           const ok = gpVal >= h;
+          const isClaimed = (u.claimedRewards || []).some(
+            (c) =>
+              c.partnerId === effectiveWalletId &&
+              c.seasonId === seasonId &&
+              c.level === i + 1,
+          );
           return (
             <div
               key={`${i}-${h}`}
@@ -221,17 +228,21 @@ export function Pass({
                 {ok ? "✓" : i + 1}
               </span>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <p className="text-sm font-bold text-[#111317]">
                     Nível {i + 1} · <span className="n">{h} GP</span>
                   </p>
                   <span
                     className={
                       "text-xs font-extrabold uppercase px-2 py-0.5 rounded-full " +
-                      (ok ? GRN : "bg-[#F4F5F7] text-[#6E7381]")
+                      (isClaimed
+                        ? "bg-emerald-600 text-white"
+                        : ok
+                          ? GRN
+                          : "bg-[#F4F5F7] text-[#6E7381]")
                     }
                   >
-                    {ok ? "Desbloqueado" : "Em progresso"}
+                    {isClaimed ? "Entregue ✓" : ok ? "Desbloqueado" : "Em progresso"}
                   </span>
                 </div>
                 <p className="text-xs text-[#6E7381]">{r}</p>

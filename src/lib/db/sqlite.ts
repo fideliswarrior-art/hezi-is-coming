@@ -57,6 +57,7 @@ const memoryFallback = {
   users: structuredClone(U0) as HeziUser[],
   evs: structuredClone(E0) as HeziEventItem[],
   partners: [] as HeziPartner[],
+  globalPassConfig: undefined as any,
   billingLogs: [] as BillingActivityLog[],
   notifications: [] as HeziNotification[],
   heziUpdatedAt: 0,
@@ -205,6 +206,12 @@ function getDb(): SqliteDatabase | null {
         updated_at INTEGER NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS global_pass_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        payload_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS billing_activity_logs (
         id TEXT PRIMARY KEY,
         partner_id TEXT NOT NULL,
@@ -212,6 +219,7 @@ function getDb(): SqliteDatabase | null {
         user_name TEXT NOT NULL,
         month_key TEXT NOT NULL,
         date_key TEXT,
+        session_key TEXT,
         source TEXT,
         activity_type TEXT NOT NULL,
         created_at INTEGER NOT NULL
@@ -227,6 +235,7 @@ function getDb(): SqliteDatabase | null {
       "ALTER TABLE events ADD COLUMN city TEXT;",
       "ALTER TABLE events ADD COLUMN court_master_enabled INTEGER NOT NULL DEFAULT 0;",
       "ALTER TABLE billing_activity_logs ADD COLUMN date_key TEXT;",
+      "ALTER TABLE billing_activity_logs ADD COLUMN session_key TEXT;",
       "ALTER TABLE billing_activity_logs ADD COLUMN source TEXT;",
       "CREATE INDEX IF NOT EXISTS idx_users_tipo_st ON users(tipo, st);",
       "CREATE INDEX IF NOT EXISTS idx_users_hp_desc ON users(hp DESC);",
@@ -693,6 +702,19 @@ export function loadFullSyncStateFromDb() {
     }
   }
 
+  const globalPassRow = prepareCached(
+    db,
+    "SELECT payload_json FROM global_pass_state WHERE id = 1",
+  ).get() as { payload_json: string } | undefined;
+  let globalPassConfig: any = undefined;
+  if (globalPassRow?.payload_json) {
+    try {
+      globalPassConfig = JSON.parse(globalPassRow.payload_json);
+    } catch {
+      globalPassConfig = undefined;
+    }
+  }
+
   const peladaRow = prepareCached(
     db,
     "SELECT payload_json, updated_at FROM pelada_totem_state WHERE id = 1",
@@ -708,6 +730,7 @@ export function loadFullSyncStateFromDb() {
       users,
       evs,
       partners,
+      globalPassConfig,
       notifications,
     },
     heziUpdatedAt,
@@ -718,6 +741,7 @@ function mergeUserPreservingServerFields(
   u: HeziUser,
   prev: HeziUser,
   partners: HeziPartner[],
+  globalSeasonId = "2026-T1",
 ): HeziUser {
   const gpHistMap = new Map<string, NonNullable<HeziUser["gpHistory"]>[number]>();
   for (const item of u.gpHistory || []) {
@@ -727,6 +751,16 @@ function mergeUserPreservingServerFields(
     if (item?.id && !gpHistMap.has(item.id)) gpHistMap.set(item.id, item);
   }
   const mergedGpHistory = Array.from(gpHistMap.values());
+
+  const claimedMap = new Map<string, NonNullable<HeziUser["claimedRewards"]>[number]>();
+  for (const item of u.claimedRewards || []) {
+    if (item?.id) claimedMap.set(item.id, item);
+  }
+  for (const item of prev.claimedRewards || []) {
+    if (item?.id && !claimedMap.has(item.id)) claimedMap.set(item.id, item);
+  }
+  const mergedClaimed = Array.from(claimedMap.values());
+
   const mergedGpByPartner: Record<string, number> = {
     ...(prev.gpByPartner || {}),
     ...(u.gpByPartner || {}),
@@ -738,12 +772,18 @@ function mergeUserPreservingServerFields(
       const entries = mergedGpHistory.filter((h) => (h.partnerId || "hezi") === pid);
       if (entries.length > 0) {
         const prt = partners.find((p) => p.id === pid);
-        const sid = pid === "hezi" ? "2026-T1" : prt?.gpConfig?.seasonId || "2026-T1";
+        const sid = pid === "hezi" ? globalSeasonId : prt?.gpConfig?.seasonId || "2026-T1";
         const seasonEntries = entries.filter((h) => (h.seasonId || "2026-T1") === sid);
-        mergedGpByPartner[pid] = Math.max(
+        let sum = Math.max(
           0,
           seasonEntries.reduce((acc, h) => acc + (Number(h.amount) || 0), 0),
         );
+        if (pid === "hezi" && sid === "2026-T1") {
+          const legacyGp = Number(prev.gp ?? u.gp ?? 0);
+          const hasNegative = seasonEntries.some((h) => Number(h.amount) < 0);
+          if (!hasNegative && legacyGp > sum) sum = legacyGp;
+        }
+        mergedGpByPartner[pid] = sum;
       }
     }
   } else if (mergedGpByPartner["hezi"] === undefined && (prev.gp ?? u.gp)) {
@@ -764,6 +804,7 @@ function mergeUserPreservingServerFields(
     autorizacaoImagemData: u.autorizacaoImagemData ?? prev.autorizacaoImagemData,
     evalDraft: u.evalDraft ?? prev.evalDraft,
     gpHistory: mergedGpHistory.length > 0 ? mergedGpHistory : u.gpHistory,
+    claimedRewards: mergedClaimed.length > 0 ? mergedClaimed : u.claimedRewards,
     gpByPartner: mergedGpByPartner,
     gp: mergedGpByPartner["hezi"] ?? u.gp ?? prev.gp ?? 0,
   };
@@ -774,6 +815,7 @@ export function saveHeziStateToDb(
     users?: HeziUser[];
     evs?: HeziEventItem[];
     partners?: HeziPartner[];
+    globalPassConfig?: any;
     notifications?: HeziNotification[];
     lastModified?: number;
   },
@@ -782,15 +824,20 @@ export function saveHeziStateToDb(
   const db = getDb();
   if (!db) {
     const partnersList = hezi.partners ?? memoryFallback.partners;
+    const globalSid =
+      hezi.globalPassConfig?.seasonId ||
+      memoryFallback.globalPassConfig?.seasonId ||
+      "2026-T1";
     if (hezi.users) {
       const existingMap = new Map(memoryFallback.users.map((u) => [u.id, u]));
       memoryFallback.users = hezi.users.map((u) => {
         const prev = existingMap.get(u.id);
-        return prev ? mergeUserPreservingServerFields(u, prev, partnersList) : u;
+        return prev ? mergeUserPreservingServerFields(u, prev, partnersList, globalSid) : u;
       });
     }
     if (hezi.evs) memoryFallback.evs = hezi.evs;
     if (hezi.partners) memoryFallback.partners = hezi.partners;
+    if (hezi.globalPassConfig) memoryFallback.globalPassConfig = hezi.globalPassConfig;
     if (hezi.notifications) memoryFallback.notifications = hezi.notifications;
     memoryFallback.heziUpdatedAt = updatedAt;
     return;
@@ -810,11 +857,24 @@ export function saveHeziStateToDb(
     }
   }
   const partnersList = hezi.partners ?? existingPartners;
+  const globalRow = prepareCached(
+    db,
+    "SELECT payload_json FROM global_pass_state WHERE id = 1",
+  ).get() as { payload_json: string } | undefined;
+  let existingGlobalSid = "2026-T1";
+  if (globalRow?.payload_json) {
+    try {
+      existingGlobalSid = JSON.parse(globalRow.payload_json)?.seasonId || "2026-T1";
+    } catch {
+      /* ignore */
+    }
+  }
+  const globalSid = hezi.globalPassConfig?.seasonId || existingGlobalSid;
 
   const currentUsers = hezi.users
     ? hezi.users.map((u) => {
         const prev = existingMap.get(u.id);
-        return prev ? mergeUserPreservingServerFields(u, prev, partnersList) : u;
+        return prev ? mergeUserPreservingServerFields(u, prev, partnersList, globalSid) : u;
       })
     : existingUsers;
   const currentEvs = hezi.evs ?? readEventsFromDb(db);
@@ -830,6 +890,18 @@ export function saveHeziStateToDb(
         updated_at = excluded.updated_at
     `,
     ).run(JSON.stringify(hezi.partners), updatedAt);
+  }
+  if (hezi.globalPassConfig) {
+    prepareCached(
+      db,
+      `
+      INSERT INTO global_pass_state (id, payload_json, updated_at)
+      VALUES (1, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        payload_json = excluded.payload_json,
+        updated_at = excluded.updated_at
+    `,
+    ).run(JSON.stringify(hezi.globalPassConfig), updatedAt);
   }
   if (hezi.notifications) {
     prepareCached(
@@ -854,7 +926,8 @@ export function appendBillingLog(entry: BillingActivityLog): void {
     new Date(entry.createdAt).toLocaleDateString("en-CA", {
       timeZone: "America/Sao_Paulo",
     });
-  const normalized: BillingActivityLog = { ...entry, source, dateKey };
+  const sessionKey = (entry.sessionKey || "default").trim() || "default";
+  const normalized: BillingActivityLog = { ...entry, source, dateKey, sessionKey };
 
   const db = getDb();
   if (!db) {
@@ -867,8 +940,8 @@ export function appendBillingLog(entry: BillingActivityLog): void {
     db,
     `
     INSERT OR IGNORE INTO billing_activity_logs
-      (id, partner_id, user_id, user_name, month_key, date_key, source, activity_type, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (id, partner_id, user_id, user_name, month_key, date_key, session_key, source, activity_type, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `,
   ).run(
     normalized.id,
@@ -877,6 +950,7 @@ export function appendBillingLog(entry: BillingActivityLog): void {
     normalized.userName,
     normalized.monthKey,
     normalized.dateKey,
+    normalized.sessionKey,
     normalized.source,
     normalized.activityType,
     normalized.createdAt,

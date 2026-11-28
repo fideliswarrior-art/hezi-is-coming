@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import {
   getBrazilDateKey,
+  getUserSeasonGp,
   hasConfirmedTrainingCheckinToday,
   useHeziPlatform,
   type HeziPartner,
@@ -55,6 +56,8 @@ export function PartnerDashboardPage({
   const updPartner = useHeziPlatform((s) => s.updPartner);
   const [alunosSubTab, setAlunosSubTab] = useState<"lista" | "avaliar">("lista");
   const [linkSearch, setLinkSearch] = useState("");
+  const [linkingBusy, setLinkingBusy] = useState(false);
+  const [sessionKey, setSessionKey] = useState("default");
   const [checkinBusyId, setCheckinBusyId] = useState<number | null>(null);
   const { teams, rosterMembers } = useTeamStore();
   const {
@@ -947,69 +950,97 @@ export function PartnerDashboardPage({
             </form>
 
             <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-3">
-              <div>
-                <h3 className="text-sm font-black uppercase">Presença de Hoje (Check-in Diário)</h3>
-                <p className="text-[11px] text-[#6B7280] mt-0.5">
-                  Sem teto semanal: todo treino confirmado credita GP no Passe do Projeto (máx. 1 check-in/dia por aluno) e registra no log mensal.
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-black uppercase">Presença de Hoje (Check-in Diário)</h3>
+                  <p className="text-[11px] text-[#6B7280] mt-0.5">
+                    Sem teto semanal: todo treino confirmado credita GP no Passe do Projeto (1 check-in por sessão/dia) e registra no log mensal.
+                  </p>
+                </div>
+                <select
+                  value={sessionKey}
+                  onChange={(e) => setSessionKey(e.target.value)}
+                  className="bg-[#F8F9FA] border border-[#EAEBEF] rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-[#111317] outline-none"
+                  title="Sessão do dia (permite treinos separados no mesmo dia)"
+                >
+                  <option value="default">Sessão Padrão</option>
+                  <option value="manha">Sessão Manhã</option>
+                  <option value="tarde">Sessão Tarde</option>
+                  <option value="noite">Sessão Noite</option>
+                </select>
               </div>
 
               <div className="bg-[#F8F9FA] border border-[#EAEBEF] rounded-xl p-2.5 space-y-2">
                 <p className="text-[11px] font-bold text-[#111317]">
                   Vincular novo aluno ao projeto ({activePartner.name})
                 </p>
-                <input
-                  value={linkSearch}
-                  onChange={(e) => setLinkSearch(e.target.value)}
-                  placeholder="Buscar atleta pelo nome ou @username para vincular..."
-                  className="w-full bg-white rounded-lg px-3 py-2 text-xs border border-[#EAEBEF] outline-none"
-                />
-                {linkSearch.trim().length >= 2 && (
-                  <div className="space-y-1 max-h-36 overflow-y-auto">
-                    {users
-                      .filter(
-                        (u) =>
-                          u.basePartnerId !== activePartner.id &&
-                          (u.nome.toLowerCase().includes(linkSearch.trim().toLowerCase()) ||
-                            (u.username || "")
-                              .toLowerCase()
-                              .includes(linkSearch.trim().toLowerCase())),
-                      )
-                      .slice(0, 5)
-                      .map((u) => (
-                        <div
-                          key={u.id}
-                          className="flex items-center justify-between bg-white rounded-lg px-2.5 py-1.5 text-xs border border-[#EAEBEF]"
-                        >
-                          <span className="font-bold text-[#111317] truncate">
-                            {u.nome}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              updUser(u.id, {
-                                basePartnerId: activePartner.id,
-                                base_partner_id: activePartner.id,
-                              });
-                              setLinkSearch("");
-                              setFeedback({
-                                ok: true,
-                                msg: `${u.nome} vinculado a ${activePartner.name}!`,
-                              });
-                            }}
-                            className="px-2.5 py-1 rounded-lg bg-[#111317] text-white text-[10px] font-extrabold shrink-0"
-                          >
-                            + Vincular
-                          </button>
-                        </div>
-                      ))}
-                  </div>
-                )}
+                <div className="flex gap-2">
+                  <input
+                    value={linkSearch}
+                    onChange={(e) => setLinkSearch(e.target.value)}
+                    placeholder="E-mail, @username ou WhatsApp do aluno..."
+                    className="flex-1 bg-white rounded-lg px-3 py-2 text-xs border border-[#EAEBEF] outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={linkingBusy || !linkSearch.trim()}
+                    onClick={async () => {
+                      setLinkingBusy(true);
+                      try {
+                        const resp = await fetch("/api/hezi/partner/link-student", {
+                          method: "POST",
+                          headers: { "content-type": "application/json" },
+                          body: JSON.stringify({
+                            partnerId: activePartner.id,
+                            identifier: linkSearch.trim(),
+                          }),
+                        });
+                        const data = (await resp.json().catch(() => ({}))) as {
+                          ok?: boolean;
+                          error?: string;
+                          user?: (typeof users)[number];
+                        };
+                        if (!resp.ok || !data.ok || !data.user) {
+                          setFeedback({
+                            ok: false,
+                            msg:
+                              data.error === "student_not_found"
+                                ? "Nenhum atleta encontrado com esse e-mail, @username ou WhatsApp."
+                                : data.error === "already_linked_to_other_partner"
+                                  ? "Este aluno já está vinculado a outro projeto ativo."
+                                  : `Erro ao vincular aluno (${data.error || resp.status}).`,
+                          });
+                          return;
+                        }
+                        const exists = users.some((x) => x.id === data.user!.id);
+                        if (exists) {
+                          updUser(data.user.id, data.user);
+                        } else {
+                          useHeziPlatform.setState((s) => ({
+                            ...s,
+                            users: [...s.users, data.user!],
+                            lastModified: Date.now(),
+                          }));
+                        }
+                        setLinkSearch("");
+                        setFeedback({
+                          ok: true,
+                          msg: `${data.user.nome} vinculado a ${activePartner.name}!`,
+                        });
+                      } finally {
+                        setLinkingBusy(false);
+                      }
+                    }}
+                    className="px-3 py-2 rounded-lg bg-[#111317] text-white text-[11px] font-extrabold shrink-0 disabled:opacity-50"
+                  >
+                    {linkingBusy ? "Vinculando..." : "+ Vincular"}
+                  </button>
+                </div>
               </div>
 
               {users.filter((u) => u.basePartnerId === activePartner.id).length === 0 ? (
                 <p className="text-xs text-[#6B7280]">
-                  Nenhum aluno vinculado a este projeto ainda. Use a busca acima para vincular um aluno antes de lançar presença.
+                  Nenhum aluno vinculado a este projeto ainda. Informe o e-mail, @username ou WhatsApp acima para vincular.
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -1022,86 +1053,159 @@ export function PartnerDashboardPage({
                         activePartner.id,
                         [],
                         todayKey,
+                        sessionKey,
                       );
                       const isReg =
                         student.enrollment_status === "regular" ||
                         (student.tipo === "aluno" && student.st === "ativo");
                       const isBusy = checkinBusyId === student.id;
+                      const partnerSeasonId = activeHeziPartner?.gpConfig?.seasonId || "2026-T1";
+                      const studentSeasonGp = getUserSeasonGp(
+                        student,
+                        activePartner.id,
+                        partnerSeasonId,
+                      );
+                      const unlockedRewards = (activeHeziPartner?.gpConfig?.rewards || []).filter(
+                        (rw) => studentSeasonGp >= rw.targetGp,
+                      );
                       return (
                         <div
                           key={student.id}
-                          className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] text-xs"
+                          className="p-3 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] text-xs space-y-2"
                         >
-                          <div>
-                            <p className="font-black text-[#111317]">
-                              {student.apelido || student.nome}
-                            </p>
-                            <span
-                              className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-black ${
-                                isReg
-                                  ? "bg-emerald-100 text-emerald-800"
-                                  : "bg-red-100 text-red-700"
-                              }`}
-                            >
-                              {isReg ? "Regular" : "Pendente"}
-                            </span>
-                          </div>
-                          {alreadyCheckedIn ? (
-                            <span className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-black uppercase">
-                              Presença Confirmada Hoje ✓
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={async () => {
-                                setCheckinBusyId(student.id);
-                                try {
-                                  const resp = await fetch("/api/hezi/training/checkin", {
-                                    method: "POST",
-                                    headers: { "content-type": "application/json" },
-                                    body: JSON.stringify({
-                                      userId: student.id,
-                                      partnerId: activePartner.id,
-                                    }),
-                                  });
-                                  const data = (await resp.json().catch(() => ({}))) as {
-                                    ok?: boolean;
-                                    error?: string;
-                                    gpAwarded?: number;
-                                    user?: Partial<typeof student>;
-                                  };
-                                  if (!resp.ok || !data.ok) {
-                                    setFeedback({
-                                      ok: false,
-                                      msg:
-                                        data.error === "already_checked_in_today"
-                                          ? `${student.apelido || student.nome} já teve presença confirmada hoje.`
-                                          : data.error === "student_not_linked"
-                                            ? "Aluno não vinculado a este projeto no servidor."
-                                            : `Erro ao confirmar presença (${data.error || resp.status}).`,
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <p className="font-black text-[#111317]">
+                                {student.apelido || student.nome}
+                              </p>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                <span
+                                  className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                    isReg
+                                      ? "bg-emerald-100 text-emerald-800"
+                                      : "bg-red-100 text-red-700"
+                                  }`}
+                                >
+                                  {isReg ? "Regular" : "Pendente"}
+                                </span>
+                                {activeHeziPartner?.modules?.heziPass && (
+                                  <span className="text-[10px] font-extrabold text-[#FF5400]">
+                                    {studentSeasonGp} GP
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            {alreadyCheckedIn ? (
+                              <span className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-black uppercase">
+                                Presença Confirmada ✓
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={async () => {
+                                  setCheckinBusyId(student.id);
+                                  try {
+                                    const resp = await fetch("/api/hezi/training/checkin", {
+                                      method: "POST",
+                                      headers: { "content-type": "application/json" },
+                                      body: JSON.stringify({
+                                        userId: student.id,
+                                        partnerId: activePartner.id,
+                                        sessionKey,
+                                      }),
                                     });
-                                    return;
+                                    const data = (await resp.json().catch(() => ({}))) as {
+                                      ok?: boolean;
+                                      error?: string;
+                                      gpAwarded?: number;
+                                      user?: Partial<typeof student>;
+                                    };
+                                    if (!resp.ok || !data.ok) {
+                                      setFeedback({
+                                        ok: false,
+                                        msg:
+                                          data.error === "already_checked_in_today"
+                                            ? `${student.apelido || student.nome} já teve presença confirmada nesta sessão hoje.`
+                                            : data.error === "student_not_linked"
+                                              ? "Aluno não vinculado a este projeto no servidor."
+                                              : `Erro ao confirmar presença (${data.error || resp.status}).`,
+                                      });
+                                      return;
+                                    }
+                                    if (data.user) {
+                                      updUser(student.id, data.user);
+                                    }
+                                    const awarded = Number(data.gpAwarded ?? 0);
+                                    setFeedback({
+                                      ok: true,
+                                      msg:
+                                        awarded > 0
+                                          ? `Presença de ${student.apelido || student.nome} confirmada (+${awarded} GP e +1 Ofensiva)!`
+                                          : `Presença de ${student.apelido || student.nome} confirmada (+1 Ofensiva)!`,
+                                    });
+                                  } finally {
+                                    setCheckinBusyId(null);
                                   }
-                                  if (data.user) {
-                                    updUser(student.id, data.user);
-                                  }
-                                  const awarded = Number(data.gpAwarded ?? 0);
-                                  setFeedback({
-                                    ok: true,
-                                    msg:
-                                      awarded > 0
-                                        ? `Presença de ${student.apelido || student.nome} confirmada (+${awarded} GP e +1 Ofensiva)!`
-                                        : `Presença de ${student.apelido || student.nome} confirmada (+1 Ofensiva)!`,
-                                  });
-                                } finally {
-                                  setCheckinBusyId(null);
-                                }
-                              }}
-                              className="px-3.5 py-2 rounded-xl bg-[#FF5500] text-white text-[11px] font-black uppercase disabled:opacity-50"
-                            >
-                              {isBusy ? "Confirmando..." : "Confirmar Presença (+GP)"}
-                            </button>
+                                }}
+                                className="px-3.5 py-2 rounded-xl bg-[#FF5500] text-white text-[11px] font-black uppercase disabled:opacity-50"
+                              >
+                                {isBusy ? "Confirmando..." : "Confirmar Presença (+GP)"}
+                              </button>
+                            )}
+                          </div>
+
+                          {activeHeziPartner?.modules?.heziPass && unlockedRewards.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[#EAEBEF]">
+                              {unlockedRewards.map((rw) => {
+                                const claimed = (student.claimedRewards || []).some(
+                                  (c) =>
+                                    c.partnerId === activePartner.id &&
+                                    c.seasonId === partnerSeasonId &&
+                                    c.level === rw.level,
+                                );
+                                return claimed ? (
+                                  <span
+                                    key={rw.id}
+                                    className="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-extrabold"
+                                  >
+                                    ✓ Nível {rw.level} Entregue
+                                  </span>
+                                ) : (
+                                  <button
+                                    key={rw.id}
+                                    type="button"
+                                    onClick={async () => {
+                                      const resp = await fetch("/api/hezi/pass/claim-reward", {
+                                        method: "POST",
+                                        headers: { "content-type": "application/json" },
+                                        body: JSON.stringify({
+                                          userId: student.id,
+                                          partnerId: activePartner.id,
+                                          seasonId: partnerSeasonId,
+                                          level: rw.level,
+                                          title: rw.title,
+                                        }),
+                                      });
+                                      const data = (await resp.json().catch(() => ({}))) as {
+                                        ok?: boolean;
+                                        user?: Partial<typeof student>;
+                                      };
+                                      if (resp.ok && data.ok && data.user) {
+                                        updUser(student.id, data.user);
+                                        setFeedback({
+                                          ok: true,
+                                          msg: `Prêmio Nível ${rw.level} marcado como entregue para ${student.apelido || student.nome}!`,
+                                        });
+                                      }
+                                    }}
+                                    className="px-2 py-1 rounded-lg bg-[#FFF4EE] border border-[#FFD8C2] text-[#FF5400] text-[10px] font-extrabold hover:bg-[#FFE6D6]"
+                                  >
+                                    🎁 Entregar Nível {rw.level}
+                                  </button>
+                                );
+                              })}
+                            </div>
                           )}
                         </div>
                       );

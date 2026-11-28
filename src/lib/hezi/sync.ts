@@ -52,6 +52,7 @@ function extractHeziData(s: HeziPlatformState) {
     users: s.users,
     evs: s.evs,
     partners: s.partners ?? [],
+    globalPassConfig: s.globalPassConfig,
     notifications: s.notifications,
     eventHistory: s.eventHistory,
     partnersModule: {

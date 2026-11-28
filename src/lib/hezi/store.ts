@@ -346,9 +346,20 @@ export interface BillingActivityLog {
   userName: string;
   monthKey: string; // YYYY-MM
   dateKey?: string; // YYYY-MM-DD (America/Sao_Paulo)
+  sessionKey?: string;
   source?: "training" | "event";
   activityType: "training_checkin" | "event_checkin" | "active_enrollment";
   createdAt: number;
+}
+
+export interface ClaimedReward {
+  id: string;
+  partnerId: string;
+  seasonId: string;
+  level: number;
+  title: string;
+  claimedAt: number;
+  confirmedBy: string;
 }
 
 export function getBrazilDateKey(ts: number = Date.now()): string {
@@ -519,6 +530,7 @@ export interface HeziUser {
   }[];
   gp?: number;
   gpByPartner?: Record<string, number>;
+  claimedRewards?: ClaimedReward[];
   base_partner_id?: string | null;
   enrollment_status?: "none" | "regular" | "pendente" | "vencido";
   class_label?: string;
@@ -531,6 +543,7 @@ export interface HeziUser {
     reason: string;
     date: string;
     dateKey?: string;
+    sessionKey?: string;
     partnerId?: string;
     seasonId?: string;
     doubled?: boolean;
@@ -557,16 +570,27 @@ export function getUserSeasonGp(
     ? partnerEntries.filter((h) => (h.seasonId || "2026-T1") === seasonId)
     : partnerEntries;
 
-  const total = seasonEntries.reduce((acc, h) => acc + (Number(h.amount) || 0), 0);
-  return Math.max(0, total);
+  const total = Math.max(
+    0,
+    seasonEntries.reduce((acc, h) => acc + (Number(h.amount) || 0), 0),
+  );
+  if (partnerId === "hezi" && (!seasonId || seasonId === "2026-T1")) {
+    const legacyGp = Number(u.gp ?? 0);
+    const hasNegativeAdjustment = seasonEntries.some((h) => Number(h.amount) < 0);
+    if (!hasNegativeAdjustment && legacyGp > total) {
+      return legacyGp;
+    }
+  }
+  return total;
 }
 
 export function recomputeGpByPartner(
   u: HeziUser,
   partners: HeziPartner[] = [],
+  globalSeasonId = "2026-T1",
 ): Record<string, number> {
   const next: Record<string, number> = { ...(u.gpByPartner || {}) };
-  next["hezi"] = getUserSeasonGp(u, "hezi", "2026-T1");
+  next["hezi"] = getUserSeasonGp(u, "hezi", globalSeasonId);
   const partnerIds = new Set<string>(partners.map((p) => p.id));
   if (u.basePartnerId) partnerIds.add(u.basePartnerId);
   for (const h of u.gpHistory || []) {
@@ -585,12 +609,15 @@ export function hasConfirmedTrainingCheckinToday(
   partnerId: string,
   billingLogs: BillingActivityLog[] = [],
   dateKey: string = getBrazilDateKey(),
+  sessionKey = "default",
 ): boolean {
   if (!u) return false;
+  const targetSess = (sessionKey || "default").trim() || "default";
   const inHistory = (u.gpHistory || []).some(
     (h) =>
       (h.partnerId || "hezi") === partnerId &&
       h.dateKey === dateKey &&
+      ((h.sessionKey || "default") === targetSess) &&
       (h.id.startsWith("gp-tr-") || h.reason.toLowerCase().includes("check-in de treino")),
   );
   if (inHistory) return true;
@@ -599,6 +626,7 @@ export function hasConfirmedTrainingCheckinToday(
       b.partnerId === partnerId &&
       b.userId === u.id &&
       (b.source === "training" || b.activityType === "training_checkin") &&
+      ((b.sessionKey || "default") === targetSess) &&
       (b.dateKey ? b.dateKey === dateKey : getBrazilDateKey(b.createdAt) === dateKey),
   );
 }
@@ -789,9 +817,11 @@ export interface HeziPlatformState {
   setNotifications: (list: HeziNotification[]) => void;
   addEventHistory: (entry: HeziEventHistoryEntry) => void;
   deleteEventHistory: (id: string) => void;
+  globalPassConfig?: HeziPartnerGpConfig;
+  setGlobalPassConfig: (cfg: HeziPartnerGpConfig) => void;
   hydrateFromRemote: (
     remote: Partial<
-      Pick<HeziPlatformState, "lastModified" | "users" | "evs" | "partners" | "notifications" | "eventHistory">
+      Pick<HeziPlatformState, "lastModified" | "users" | "evs" | "partners" | "notifications" | "eventHistory" | "globalPassConfig">
     >,
   ) => void;
 }
@@ -805,6 +835,14 @@ export const useHeziPlatform = create<HeziPlatformState>()(
       partners: [],
       notifications: [],
       eventHistory: [],
+      globalPassConfig: undefined,
+
+      setGlobalPassConfig: (cfg) =>
+        set((s) => ({
+          ...s,
+          globalPassConfig: validateGpConfig(cfg),
+          lastModified: Date.now(),
+        })),
 
       updUser: (id, patch) =>
         set((s) => {
@@ -968,6 +1006,7 @@ export const useHeziPlatform = create<HeziPlatformState>()(
           partners: remote.partners ?? s.partners ?? [],
           notifications: remote.notifications ?? s.notifications,
           eventHistory: remote.eventHistory ?? s.eventHistory ?? [],
+          globalPassConfig: remote.globalPassConfig ?? s.globalPassConfig,
         })),
     }),
     {
@@ -979,6 +1018,7 @@ export const useHeziPlatform = create<HeziPlatformState>()(
         partners: s.partners,
         notifications: s.notifications,
         eventHistory: s.eventHistory,
+        globalPassConfig: s.globalPassConfig,
       }),
     },
   ),
