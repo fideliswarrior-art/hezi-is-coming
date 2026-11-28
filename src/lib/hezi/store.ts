@@ -876,6 +876,14 @@ export function isActiveSubscriber(u?: HeziUser | null): boolean {
   return Boolean(u && u.tipo === "aluno" && u.st !== "ex_aluno");
 }
 
+export function isActiveMember(u?: HeziUser | null): boolean {
+  return Boolean(
+    u &&
+      (u.st === "ativo" ||
+        (Boolean(u.basePartnerId || u.base_partner_id) && u.enrollment_status === "regular")),
+  );
+}
+
 export function calcHeziPoints(
   _u: HeziUser | null | undefined,
   basePoints: number,

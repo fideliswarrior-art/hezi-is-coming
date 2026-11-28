@@ -827,6 +827,7 @@ function mergeUserPreservingServerFields(
     evalDraft: u.evalDraft ?? prev.evalDraft,
     basePartnerId: allowAdminBasePartnerOverride ? u.basePartnerId : prev.basePartnerId,
     base_partner_id: allowAdminBasePartnerOverride ? u.base_partner_id : prev.base_partner_id,
+    enrollment_status: allowAdminBasePartnerOverride ? u.enrollment_status : prev.enrollment_status,
     gpHistory: mergedGpHistory.length > 0 ? mergedGpHistory : u.gpHistory,
     claimedRewards: mergedClaimed.length > 0 ? mergedClaimed : u.claimedRewards,
     gpByPartner: mergedGpByPartner,

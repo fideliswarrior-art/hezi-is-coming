@@ -76,6 +76,7 @@ import {
   isEventRollingNow,
   formatTimeHHMM,
   isActiveSubscriber,
+  isActiveMember,
   getEventEntryPoints,
   buildDefaultGpConfig,
   getUserSeasonGp,
@@ -1389,7 +1390,7 @@ export function Painel({
           const prtAddress = heziPrt?.address || legacyPrt?.address || "Endereço não informado";
           const prtSchedule =
             heziPrt?.trainingScheduleSummary || legacyPrt?.training_schedule_summary;
-          const isRegular = u.enrollment_status === "regular" || u.st === "ativo";
+          const isRegular = isActiveMember(u);
           return (
             <div className={C + " p-4 space-y-2"}>
               <div className="flex flex-wrap items-center justify-between gap-2">

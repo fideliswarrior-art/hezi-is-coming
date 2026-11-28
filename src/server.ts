@@ -497,6 +497,7 @@ export default {
 
       // 4. Granular Entity Endpoints (/api/hezi/*)
       if (url.pathname === "/api/hezi/users/upsert" && request.method === "POST") {
+        const session = getSessionFromRequest(request);
         const { user } = (await request.json()) as { user: any };
         if (!user?.id) {
           return new Response(JSON.stringify({ ok: false, error: "missing_user" }), {
@@ -504,20 +505,48 @@ export default {
             headers: { "content-type": "application/json", "cache-control": "no-store" },
           });
         }
-        const normWpp = normalizeWhatsapp11(user.wpp);
+
+        let current: any = null;
+        try {
+          current = await loadFullSyncStateFromSupabase();
+        } catch {
+          /* fallback */
+        }
+        if (!current || !current.hezi) current = loadFullSyncStateFromDb();
+        const usersList: HeziUser[] = Array.isArray(current?.hezi?.users) ? current.hezi.users : [];
+        const existingUser = usersList.find((x) => x.id === user.id);
+
+        const isAdmin = session?.role === "admin";
+        const isGlobalStaff = isAdmin || session?.role === "professor";
+        const isSelf = typeof session?.sid === "number" && session.sid === user.id;
+
+        if (existingUser && !isGlobalStaff && !isSelf) {
+          return new Response(JSON.stringify({ ok: false, error: "forbidden" }), {
+            status: 403,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        const safeUserPayload =
+          !existingUser && !isAdmin
+            ? {
+                ...user,
+                isModerator: false,
+                managedPartnerId: undefined,
+                basePartnerId: undefined,
+                base_partner_id: undefined,
+                enrollment_status: "none",
+                st: user.tipo === "aluno" ? "pendente" : user.st,
+                hp: 0,
+              }
+            : user;
+
+        const normWpp = normalizeWhatsapp11(safeUserPayload.wpp);
         if (normWpp.length >= 10) {
-          let current: any = null;
-          try {
-            current = await loadFullSyncStateFromSupabase();
-          } catch {
-            /* fallback */
-          }
-          if (!current || !current.hezi) current = loadFullSyncStateFromDb();
-          const usersList: HeziUser[] = Array.isArray(current?.hezi?.users) ? current.hezi.users : [];
           const conflict = usersList.find(
-            (other) => other.id !== user.id && normalizeWhatsapp11(other.wpp) === normWpp,
+            (other) => other.id !== safeUserPayload.id && normalizeWhatsapp11(other.wpp) === normWpp,
           );
-          if (conflict) {
+          if (conflict && !isAdmin) {
             return new Response(
               JSON.stringify({ ok: false, error: "duplicate_whatsapp" }),
               {
@@ -527,42 +556,51 @@ export default {
             );
           }
 
-          const ledger: HeziHpLedgerEntry[] = Array.isArray(current?.hezi?.hpLedger)
-            ? current.hezi.hpLedger
-            : [];
-          const hasPending = ledger.some(
-            (e) => e.status === "active" && !e.userId && normalizeWhatsapp11(e.pendingWhatsapp) === normWpp,
-          );
-          if (hasPending) {
-            const nowTs = Date.now();
-            const nextLedger = ledger.map((e) =>
-              e.status === "active" && !e.userId && normalizeWhatsapp11(e.pendingWhatsapp) === normWpp
-                ? { ...e, userId: user.id, pendingWhatsapp: undefined }
-                : e,
+          if (!conflict) {
+            const ledger: HeziHpLedgerEntry[] = Array.isArray(current?.hezi?.hpLedger)
+              ? current.hezi.hpLedger
+              : [];
+            const hasPending = ledger.some(
+              (e) =>
+                e.status === "active" &&
+                !e.userId &&
+                normalizeWhatsapp11(e.pendingWhatsapp) === normWpp,
             );
-            const mergedUser = { ...user, hp: getUserHpFromLedger(user, nextLedger) };
-            const existsInList = usersList.some((x) => x.id === user.id);
-            const nextUsers = existsInList
-              ? usersList.map((x) => (x.id === user.id ? mergedUser : x))
-              : [...usersList, mergedUser];
-            const nextHezi = {
-              ...current.hezi,
-              users: nextUsers,
-              hpLedger: nextLedger,
-              lastModified: nowTs,
-            };
-            saveHeziStateToDb(nextHezi, nowTs);
-            await saveHeziToSupabase(nextHezi, nowTs);
-            await upsertSingleUserInSupabase(mergedUser);
-            return new Response(JSON.stringify({ ok: true, user: mergedUser }), {
-              status: 200,
-              headers: { "content-type": "application/json", "cache-control": "no-store" },
-            });
+            if (hasPending) {
+              const nowTs = Date.now();
+              const nextLedger = ledger.map((e) =>
+                e.status === "active" &&
+                !e.userId &&
+                normalizeWhatsapp11(e.pendingWhatsapp) === normWpp
+                  ? { ...e, userId: safeUserPayload.id, pendingWhatsapp: undefined }
+                  : e,
+              );
+              const mergedUser = {
+                ...safeUserPayload,
+                hp: getUserHpFromLedger(safeUserPayload, nextLedger),
+              };
+              const nextUsers = existingUser
+                ? usersList.map((x) => (x.id === safeUserPayload.id ? mergedUser : x))
+                : [...usersList, mergedUser];
+              const nextHezi = {
+                ...current.hezi,
+                users: nextUsers,
+                hpLedger: nextLedger,
+                lastModified: nowTs,
+              };
+              saveHeziStateToDb(nextHezi, nowTs);
+              await saveHeziToSupabase(nextHezi, nowTs);
+              await upsertSingleUserInSupabase(mergedUser);
+              return new Response(JSON.stringify({ ok: true, user: mergedUser }), {
+                status: 200,
+                headers: { "content-type": "application/json", "cache-control": "no-store" },
+              });
+            }
           }
         }
 
-        const ok = await upsertSingleUserInSupabase(user);
-        return new Response(JSON.stringify({ ok }), {
+        const ok = await upsertSingleUserInSupabase(safeUserPayload);
+        return new Response(JSON.stringify({ ok, user: safeUserPayload }), {
           status: ok ? 200 : 400,
           headers: { "content-type": "application/json", "cache-control": "no-store" },
         });
@@ -1061,7 +1099,6 @@ export default {
           basePartnerId: resolvedPartnerId,
           base_partner_id: resolvedPartnerId,
           enrollment_status: "regular",
-          st: targetUser.tipo === "aluno" ? "ativo" : targetUser.st,
         };
         const nextUsers = usersList.map((u) => (u.id === targetUser.id ? updatedUser : u));
         const nextHezi = {
@@ -1227,13 +1264,14 @@ export default {
         const updatedUser: HeziUser = {
           ...targetUser,
           enrollment_status: body.enrollmentStatus,
-          st:
-            body.enrollmentStatus === "regular" && targetUser.tipo === "aluno"
-              ? "ativo"
-              : targetUser.st,
         };
         const nextUsers = usersList.map((u) => (u.id === targetUser.id ? updatedUser : u));
-        const nextHezi = { ...current.hezi, users: nextUsers, lastModified: nowTs };
+        const nextHezi = {
+          ...current.hezi,
+          users: nextUsers,
+          lastModified: nowTs,
+          _allowAdminBasePartnerOverride: true,
+        };
         saveHeziStateToDb(nextHezi, nowTs);
         await saveHeziToSupabase(nextHezi, nowTs);
 

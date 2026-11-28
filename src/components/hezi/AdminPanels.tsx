@@ -72,6 +72,7 @@ import {
   getBrazilDateKey,
   getUserSeasonGp,
   recomputeGpByPartner,
+  computeServerOvrEvaluation,
   PARTNER_PACKAGE_PRESETS,
   type CatKey,
   type NanoKey,
@@ -182,6 +183,16 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
         ? { ...u.r }
         : mkR(baseSub),
   );
+  const [touchedR, setTouchedR] = useState<Partial<Record<NanoKey, boolean>>>(() => {
+    if (!u?.evalDraft?.r) return {};
+    const m: Partial<Record<NanoKey, boolean>> = {};
+    Object.keys(u.evalDraft.r).forEach((k) => {
+      if ((u.evalDraft!.r as any)[k] !== null && (u.evalDraft!.r as any)[k] !== undefined) {
+        m[k as NanoKey] = true;
+      }
+    });
+    return m;
+  });
   const [nt, setNt] = useState<string>(() => u?.evalDraft?.nota || "");
 
   const selectStudent = (newId: number) => {
@@ -189,9 +200,17 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
     const target = al.find((x) => x.id === newId);
     if (target?.evalDraft?.r) {
       setR({ ...(target.evalDraft.r as Record<NanoKey, number>) });
+      const m: Partial<Record<NanoKey, boolean>> = {};
+      Object.keys(target.evalDraft.r).forEach((k) => {
+        if ((target.evalDraft!.r as any)[k] !== null && (target.evalDraft!.r as any)[k] !== undefined) {
+          m[k as NanoKey] = true;
+        }
+      });
+      setTouchedR(m);
       setNt(target.evalDraft.nota || "");
     } else {
       setR(target?.r ? { ...target.r } : mkR(target?.sub || baseSub));
+      setTouchedR({});
       setNt("");
     }
   };
@@ -212,29 +231,17 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
   const currentSub = u.sub || baseSub;
   const currentBd = u.bd || B0();
 
-  const domHand = u.dominantHand || "destro";
-  const rawPreviewSub = {} as Record<CatKey, number>;
+  const rInputForEval: Record<string, number | null> = {};
   CATS.forEach((c) => {
-    const baseVal = currentSub[c.k] ?? 65;
-    rawPreviewSub[c.k] = Math.round(baseVal * 0.7 + sessao(c, r, domHand) * 0.3);
+    c.n.forEach(([nk]) => {
+      rInputForEval[nk] = touchedR[nk] ? r[nk] : null;
+    });
   });
-  const prevOvr = ovr(currentSub);
-  const rawNextOvr = ovr(rawPreviewSub);
-  const rawDelta = rawNextOvr - prevOvr;
-  // Teto gradual: máximo +5 OVR por avaliação com curva equilibrada
-  const cappedDelta =
-    rawDelta > 0
-      ? Math.min(5, Math.max(1, Math.round((5 * rawDelta) / (rawDelta + 5))))
-      : rawDelta;
-  const scaleFactor = rawDelta > 0 ? cappedDelta / rawDelta : 1;
 
-  const previewSub = {} as Record<CatKey, number>;
-  CATS.forEach((c) => {
-    const baseVal = currentSub[c.k] ?? 65;
-    const diff = rawPreviewSub[c.k] - baseVal;
-    previewSub[c.k] = Math.min(99, Math.max(50, Math.round(baseVal + diff * scaleFactor)));
-  });
-  const nextOvr = Math.min(99, prevOvr + cappedDelta);
+  const evalPreview = computeServerOvrEvaluation(u, rInputForEval, nt, ci);
+  const prevOvr = evalPreview.prevOvr;
+  const previewSub = evalPreview.nextSub;
+  const nextOvr = evalPreview.nextOvr;
 
   const go = async () => {
     if (filterPartnerId) {
@@ -245,7 +252,7 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
           body: JSON.stringify({
             userId: u.id,
             partnerId: filterPartnerId,
-            r,
+            r: rInputForEval,
             nota: nt.trim() || u.nota || "",
             cycle: ci,
           }),
@@ -316,7 +323,7 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
     const updatedAt = new Date().toLocaleDateString("pt-BR");
     S.upd(id, {
       evalDraft: {
-        r: { ...r },
+        r: { ...rInputForEval } as Record<string, number>,
         nota: nt.trim(),
         updatedAt,
       },
@@ -359,6 +366,7 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
                 if (!window.confirm("Descartar o rascunho em andamento deste atleta?")) return;
                 S.upd(id, { evalDraft: undefined });
                 setR(u.r ? { ...u.r } : mkR(u.sub || baseSub));
+                setTouchedR({});
                 setNt("");
                 S.say("Rascunho descartado.");
               }}
@@ -466,7 +474,10 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
                       </div>
                       <Step
                         v={r[k] ?? 0}
-                        set={(v) => setR({ ...r, [k]: v })}
+                        set={(v) => {
+                          setR({ ...r, [k]: v });
+                          setTouchedR((prev) => ({ ...prev, [k]: true }));
+                        }}
                       />
                     </div>
                   ))}
