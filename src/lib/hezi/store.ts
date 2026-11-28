@@ -532,6 +532,10 @@ export const E0: HeziEventItem[] = [];
 function normalizeEvents(evs: HeziEventItem[]): HeziEventItem[] {
   return evs.map((e) => ({
     ...e,
+    courtMasterEnabled:
+      e.courtMasterEnabled !== undefined
+        ? Boolean(e.courtMasterEnabled)
+        : e.tp === "Pelada",
     rewardedUids: Array.isArray(e.rewardedUids)
       ? e.rewardedUids
       : Array.from(new Set(e.f || [])),

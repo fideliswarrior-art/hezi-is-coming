@@ -1433,17 +1433,45 @@ export function PeladaPage() {
     sid === "admin" || sid === "prof" || Boolean(me?.isModerator);
 
   const cmEvents = evs.filter((e) => Boolean(e.courtMasterEnabled));
-  const selectedEvent =
+  const rawEvent =
     eventIdParam !== null
-      ? evs.find((e) => e.id === eventIdParam && Boolean(e.courtMasterEnabled)) || null
+      ? evs.find((e) => e.id === eventIdParam) || null
       : null;
+  const selectedEvent =
+    rawEvent && rawEvent.courtMasterEnabled ? rawEvent : null;
+
+  const partnerForMe = me?.managedPartnerId
+    ? partners.find((p) => p.id === me.managedPartnerId) || null
+    : null;
 
   const canOperateSelected = Boolean(
     selectedEvent &&
       (isGlobalStaff ||
-        (me?.managedPartnerId &&
-          selectedEvent.partnerId === me.managedPartnerId)),
+        (partnerForMe?.active &&
+          selectedEvent.partnerId === partnerForMe.id)),
   );
+
+  if (rawEvent && !rawEvent.courtMasterEnabled) {
+    return (
+      <div className="min-h-screen bg-[#F4F5F7] px-4 py-8 flex items-center justify-center">
+        <div className="max-w-md bg-white border border-[#EAEBEF] rounded-2xl p-6 text-center space-y-3 shadow-sm">
+          <Lock className="w-8 h-8 text-[#FF5400] mx-auto" />
+          <h2 className="font-extrabold text-lg text-[#111317]">
+            Court Master desativado
+          </h2>
+          <p className="text-xs text-[#6E7381]">
+            O evento &ldquo;{rawEvent.t}&rdquo; não está com a ferramenta Court Master ativada.
+          </p>
+          <Link
+            to="/"
+            className="inline-flex items-center justify-center rounded-xl bg-[#FF5400] text-white text-xs font-extrabold px-4 py-2.5"
+          >
+            Voltar ao Início
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (!selectedEvent) {
     return (
