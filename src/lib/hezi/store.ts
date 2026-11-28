@@ -717,6 +717,42 @@ export function getUserHpFromLedger(
   return Math.max(0, legacyBase + ledgerSum);
 }
 
+export function parseEventDurationDays(ev: {
+  q?: string;
+  startDate?: string;
+  endDate?: string;
+}): number {
+  const parseOne = (s?: string): number | null => {
+    if (!s) return null;
+    const br = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+    if (br) {
+      const yr = br[3].length === 2 ? 2000 + Number(br[3]) : Number(br[3]);
+      const d = new Date(yr, Number(br[2]) - 1, Number(br[1]));
+      return Number.isNaN(d.getTime()) ? null : d.getTime();
+    }
+    const iso = s.match(/(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) {
+      const d = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+      return Number.isNaN(d.getTime()) ? null : d.getTime();
+    }
+    return null;
+  };
+  const sMs = parseOne(ev.startDate);
+  const eMs = parseOne(ev.endDate);
+  if (sMs !== null && eMs !== null && eMs >= sMs) {
+    return Math.round((eMs - sMs) / (24 * 60 * 60 * 1000)) + 1;
+  }
+  const matches = Array.from((ev.q || "").matchAll(/(\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{2}-\d{2})/g));
+  if (matches.length >= 2) {
+    const t1 = parseOne(matches[0][1]);
+    const t2 = parseOne(matches[1][1]);
+    if (t1 !== null && t2 !== null && t2 >= t1) {
+      return Math.round((t2 - t1) / (24 * 60 * 60 * 1000)) + 1;
+    }
+  }
+  return 1;
+}
+
 export function computeServerOvrEvaluation(
   u: HeziUser,
   rInput: Record<string, number | null | undefined>,
@@ -728,11 +764,13 @@ export function computeServerOvrEvaluation(
   const baseR = u.r || mkR(currentSub);
   const sanitizedR = { ...baseR } as Record<NanoKey, number>;
 
+  const isEvaluated = (k: NanoKey) =>
+    typeof rInput[k] === "number" && Number.isFinite(rInput[k] as number);
+
   for (const c of CATS) {
     for (const [nk] of c.n) {
-      const val = rInput[nk];
-      if (typeof val === "number" && Number.isFinite(val)) {
-        sanitizedR[nk] = Math.max(0, Math.min(20, Math.round(val)));
+      if (isEvaluated(nk)) {
+        sanitizedR[nk] = Math.max(0, Math.min(20, Math.round(rInput[nk] as number)));
       }
     }
   }
@@ -741,10 +779,41 @@ export function computeServerOvrEvaluation(
   const rawPreviewSub = {} as Record<CatKey, number>;
   CATS.forEach((c) => {
     const baseVal = currentSub[c.k] ?? 65;
-    const allUntouched = c.n.every(([nk]) => rInput[nk] === null || rInput[nk] === undefined);
-    rawPreviewSub[c.k] = allUntouched
-      ? baseVal
-      : Math.round(baseVal * 0.7 + sessao(c, sanitizedR, domHand) * 0.3);
+    const allUntouched = c.n.every(([nk]) => !isEvaluated(nk));
+    if (allUntouched) {
+      rawPreviewSub[c.k] = baseVal;
+      return;
+    }
+    let catScore: number;
+    if (c.k === "ban") {
+      const leftEval = isEvaluated("be") || isEvaluated("bre");
+      const rightEval = isEvaluated("bd") || isEvaluated("brd");
+      if (leftEval !== rightEval) {
+        const flo = nano(sanitizedR["flo"] ?? 0);
+        const evalSide = leftEval
+          ? ((sanitizedR["be"] ?? 0) + (sanitizedR["bre"] ?? 0)) / 2
+          : ((sanitizedR["bd"] ?? 0) + (sanitizedR["brd"] ?? 0)) / 2;
+        catScore = Math.round(flo * 0.2 + nano(evalSide) * 0.8);
+      } else {
+        catScore = sessao(c, sanitizedR, domHand);
+      }
+    } else if (c.k === "pla") {
+      const leftEval = isEvaluated("pe") || isEvaluated("ppe");
+      const rightEval = isEvaluated("pd") || isEvaluated("ppd");
+      if (leftEval !== rightEval) {
+        const evalSide = leftEval
+          ? ((sanitizedR["pe"] ?? 0) + (sanitizedR["ppe"] ?? 0)) / 2
+          : ((sanitizedR["pd"] ?? 0) + (sanitizedR["ppd"] ?? 0)) / 2;
+        const pp = nano(sanitizedR["pp"] ?? 0);
+        const pcc = nano(sanitizedR["pcc"] ?? 0);
+        catScore = Math.round(nano(evalSide) * 0.7 + ((pp + pcc) / 2) * 0.3);
+      } else {
+        catScore = sessao(c, sanitizedR, domHand);
+      }
+    } else {
+      catScore = sessao(c, sanitizedR, domHand);
+    }
+    rawPreviewSub[c.k] = Math.round(baseVal * 0.7 + catScore * 0.3);
   });
 
   const prevOvr = ovr(currentSub);

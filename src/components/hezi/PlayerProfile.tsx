@@ -1364,10 +1364,10 @@ export function Painel({
         </div>
 
         {(() => {
-          const basePartner = u.base_partner_id
-            ? partnerList.find((p) => p.id === u.base_partner_id)
-            : null;
-          if (!basePartner) {
+          const pid = u.basePartnerId || u.base_partner_id;
+          const heziPrt = pid ? S.partners.find((p) => p.id === pid) : null;
+          const legacyPrt = pid ? partnerList.find((p) => p.id === pid) : null;
+          if (!heziPrt && !legacyPrt) {
             return (
               <a
                 href="/treinos"
@@ -1385,7 +1385,11 @@ export function Painel({
               </a>
             );
           }
-          const isRegular = u.enrollment_status === "regular";
+          const prtName = heziPrt?.name || legacyPrt?.name || "Projeto";
+          const prtAddress = heziPrt?.address || legacyPrt?.address || "Endereço não informado";
+          const prtSchedule =
+            heziPrt?.trainingScheduleSummary || legacyPrt?.training_schedule_summary;
+          const isRegular = u.enrollment_status === "regular" || u.st === "ativo";
           return (
             <div className={C + " p-4 space-y-2"}>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1402,21 +1406,49 @@ export function Painel({
                   {isRegular ? "Matrícula Regular" : "Matrícula Pendente"}
                 </span>
               </div>
-              <p className="font-extrabold text-sm text-[#111317]">{basePartner.name}</p>
+              <p className="font-extrabold text-sm text-[#111317]">{prtName}</p>
               <p className="text-xs text-[#6E7381]">
-                {basePartner.address || "Endereço não informado"}
-                {basePartner.coach_display_name ? ` · Prof. ${basePartner.coach_display_name}` : ""}
+                {prtAddress}
+                {legacyPrt?.coach_display_name ? ` · Prof. ${legacyPrt.coach_display_name}` : ""}
               </p>
-              {basePartner.training_schedule_summary && (
-                <p className="text-xs font-bold text-[#FF5400]">
-                  {basePartner.training_schedule_summary}
-                </p>
+              {prtSchedule && (
+                <p className="text-xs font-bold text-[#FF5400]">{prtSchedule}</p>
               )}
               {!isRegular && (
                 <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-semibold">
-                  O multiplicador 2x GP e novas atualizações de OVR estão pausados até a regularização, mas sua inscrição em torneios na aba EVENTOS segue 100% liberada.
+                  Novas atualizações de OVR estão pausadas até a regularização, mas sua inscrição em torneios na aba EVENTOS segue 100% liberada.
                 </p>
               )}
+              <div className="pt-1 flex justify-end">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!window.confirm(`Deseja sair do projeto "${prtName}"?`)) return;
+                    const resp = await fetch("/api/hezi/partner/unlink-student", {
+                      method: "POST",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({ userId: u.id, partnerId: pid }),
+                    });
+                    if (resp.ok) {
+                      S.upd(u.id, {
+                        basePartnerId: undefined,
+                        base_partner_id: undefined,
+                        enrollment_status: "none",
+                      });
+                      void fetch("/api/hezi-sync", { cache: "no-store" })
+                        .then((r) => (r.ok ? r.json() : null))
+                        .then((d) => {
+                          if (d?.hezi) useHeziPlatform.getState().hydrateFromRemote(d.hezi);
+                        })
+                        .catch(() => {});
+                      S.say(`Você saiu do projeto "${prtName}".`);
+                    }
+                  }}
+                  className="text-[11px] font-bold text-[#6E7381] hover:text-[#EF4444] underline"
+                >
+                  Sair do Projeto
+                </button>
+              </div>
             </div>
           );
         })()}

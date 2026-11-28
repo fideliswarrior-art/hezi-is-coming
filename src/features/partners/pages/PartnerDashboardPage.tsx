@@ -1067,9 +1067,9 @@ export function PartnerDashboardPage({
                         todayKey,
                         sessionKey,
                       );
-                      const isReg =
-                        student.enrollment_status === "regular" ||
-                        (student.tipo === "aluno" && student.st === "ativo");
+                      const isReg = student.enrollment_status
+                        ? student.enrollment_status === "regular"
+                        : student.tipo === "aluno" && student.st === "ativo";
                       const isBusy = checkinBusyId === student.id;
                       const partnerSeasonId = activeHeziPartner?.gpConfig?.seasonId || "2026-T1";
                       const studentSeasonGp = getUserSeasonGp(
@@ -1091,15 +1091,40 @@ export function PartnerDashboardPage({
                                 {student.apelido || student.nome}
                               </p>
                               <div className="flex items-center gap-1.5 mt-0.5">
-                                <span
-                                  className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const nextStatus = isReg ? "pendente" : "regular";
+                                    const resp = await fetch("/api/hezi/partner/enrollment", {
+                                      method: "POST",
+                                      headers: { "content-type": "application/json" },
+                                      body: JSON.stringify({
+                                        userId: student.id,
+                                        partnerId: activePartner.id,
+                                        enrollmentStatus: nextStatus,
+                                      }),
+                                    });
+                                    const data = (await resp.json().catch(() => ({}))) as {
+                                      ok?: boolean;
+                                      user?: Partial<typeof student>;
+                                    };
+                                    if (resp.ok && data.ok && data.user) {
+                                      updUser(student.id, data.user);
+                                      setFeedback({
+                                        ok: true,
+                                        msg: `Matrícula de ${student.apelido || student.nome} alterada para ${nextStatus === "regular" ? "Regular" : "Pendente"}.`,
+                                      });
+                                    }
+                                  }}
+                                  title="Clique para alternar entre Matrícula Regular e Pendente"
+                                  className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-black cursor-pointer transition ${
                                     isReg
-                                      ? "bg-emerald-100 text-emerald-800"
-                                      : "bg-red-100 text-red-700"
+                                      ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                                      : "bg-red-100 text-red-700 hover:bg-red-200"
                                   }`}
                                 >
-                                  {isReg ? "Regular" : "Pendente"}
-                                </span>
+                                  {isReg ? "Regular ⇄" : "Pendente ⇄"}
+                                </button>
                                 {activeHeziPartner?.modules?.heziPass && (
                                   <span className="text-[10px] font-extrabold text-[#FF5400]">
                                     {studentSeasonGp} GP

@@ -29,6 +29,7 @@ import {
   getUserSeasonGp,
   hasConfirmedTrainingCheckinToday,
   normalizeWhatsapp11,
+  parseEventDurationDays,
   PASS,
   recomputeGpByPartner,
   type HeziUser,
@@ -497,7 +498,70 @@ export default {
       // 4. Granular Entity Endpoints (/api/hezi/*)
       if (url.pathname === "/api/hezi/users/upsert" && request.method === "POST") {
         const { user } = (await request.json()) as { user: any };
-        const ok = user?.id ? await upsertSingleUserInSupabase(user) : false;
+        if (!user?.id) {
+          return new Response(JSON.stringify({ ok: false, error: "missing_user" }), {
+            status: 400,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+        const normWpp = normalizeWhatsapp11(user.wpp);
+        if (normWpp.length >= 10) {
+          let current: any = null;
+          try {
+            current = await loadFullSyncStateFromSupabase();
+          } catch {
+            /* fallback */
+          }
+          if (!current || !current.hezi) current = loadFullSyncStateFromDb();
+          const usersList: HeziUser[] = Array.isArray(current?.hezi?.users) ? current.hezi.users : [];
+          const conflict = usersList.find(
+            (other) => other.id !== user.id && normalizeWhatsapp11(other.wpp) === normWpp,
+          );
+          if (conflict) {
+            return new Response(
+              JSON.stringify({ ok: false, error: "duplicate_whatsapp" }),
+              {
+                status: 409,
+                headers: { "content-type": "application/json", "cache-control": "no-store" },
+              },
+            );
+          }
+
+          const ledger: HeziHpLedgerEntry[] = Array.isArray(current?.hezi?.hpLedger)
+            ? current.hezi.hpLedger
+            : [];
+          const hasPending = ledger.some(
+            (e) => e.status === "active" && !e.userId && normalizeWhatsapp11(e.pendingWhatsapp) === normWpp,
+          );
+          if (hasPending) {
+            const nowTs = Date.now();
+            const nextLedger = ledger.map((e) =>
+              e.status === "active" && !e.userId && normalizeWhatsapp11(e.pendingWhatsapp) === normWpp
+                ? { ...e, userId: user.id, pendingWhatsapp: undefined }
+                : e,
+            );
+            const mergedUser = { ...user, hp: getUserHpFromLedger(user, nextLedger) };
+            const existsInList = usersList.some((x) => x.id === user.id);
+            const nextUsers = existsInList
+              ? usersList.map((x) => (x.id === user.id ? mergedUser : x))
+              : [...usersList, mergedUser];
+            const nextHezi = {
+              ...current.hezi,
+              users: nextUsers,
+              hpLedger: nextLedger,
+              lastModified: nowTs,
+            };
+            saveHeziStateToDb(nextHezi, nowTs);
+            await saveHeziToSupabase(nextHezi, nowTs);
+            await upsertSingleUserInSupabase(mergedUser);
+            return new Response(JSON.stringify({ ok: true, user: mergedUser }), {
+              status: 200,
+              headers: { "content-type": "application/json", "cache-control": "no-store" },
+            });
+          }
+        }
+
+        const ok = await upsertSingleUserInSupabase(user);
         return new Response(JSON.stringify({ ok }), {
           status: ok ? 200 : 400,
           headers: { "content-type": "application/json", "cache-control": "no-store" },
@@ -996,9 +1060,16 @@ export default {
           ...targetUser,
           basePartnerId: resolvedPartnerId,
           base_partner_id: resolvedPartnerId,
+          enrollment_status: "regular",
+          st: targetUser.tipo === "aluno" ? "ativo" : targetUser.st,
         };
         const nextUsers = usersList.map((u) => (u.id === targetUser.id ? updatedUser : u));
-        const nextHezi = { ...current.hezi, users: nextUsers, lastModified: nowTs };
+        const nextHezi = {
+          ...current.hezi,
+          users: nextUsers,
+          lastModified: nowTs,
+          _allowAdminBasePartnerOverride: true,
+        };
 
         saveHeziStateToDb(nextHezi, nowTs);
         await saveHeziToSupabase(nextHezi, nowTs);
@@ -1059,7 +1130,8 @@ export default {
         const isPartnerOwner =
           session.role === "partner" &&
           Boolean(session.partnerId) &&
-          targetUser.basePartnerId === session.partnerId;
+          (targetUser.basePartnerId === session.partnerId ||
+            targetUser.base_partner_id === session.partnerId);
         const isSelf = typeof session.sid === "number" && session.sid === targetUser.id;
 
         if (!isGlobalStaff && !isPartnerOwner && !isSelf) {
@@ -1074,6 +1146,7 @@ export default {
           ...targetUser,
           basePartnerId: undefined,
           base_partner_id: undefined,
+          enrollment_status: "none",
         };
         const nextUsers = usersList.map((u) => (u.id === targetUser.id ? updatedUser : u));
         const nextHezi = {
@@ -1082,6 +1155,85 @@ export default {
           lastModified: nowTs,
           _allowAdminBasePartnerOverride: true,
         };
+        saveHeziStateToDb(nextHezi, nowTs);
+        await saveHeziToSupabase(nextHezi, nowTs);
+
+        const {
+          senha: _s,
+          verificationCode: _v,
+          resetCode: _r,
+          resetCodeExpiresAt: _re,
+          ...safeUser
+        } = updatedUser;
+        return new Response(JSON.stringify({ ok: true, user: safeUser, updatedAt: nowTs }), {
+          status: 200,
+          headers: { "content-type": "application/json", "cache-control": "no-store" },
+        });
+      }
+
+      // 5b2c. Toggle partner student enrollment status (/api/hezi/partner/enrollment)
+      if (url.pathname === "/api/hezi/partner/enrollment" && request.method === "POST") {
+        const session = getSessionFromRequest(request);
+        if (!session) {
+          return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), {
+            status: 401,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+        const body = (await request.json().catch(() => ({}))) as {
+          userId?: number;
+          partnerId?: string;
+          enrollmentStatus?: "regular" | "pendente";
+        };
+        if (
+          typeof body.userId !== "number" ||
+          (body.enrollmentStatus !== "regular" && body.enrollmentStatus !== "pendente")
+        ) {
+          return new Response(JSON.stringify({ ok: false, error: "invalid_payload" }), {
+            status: 400,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        let current: any = null;
+        try {
+          current = await loadFullSyncStateFromSupabase();
+        } catch {
+          /* fallback */
+        }
+        if (!current || !current.hezi) current = loadFullSyncStateFromDb();
+        const usersList: HeziUser[] = Array.isArray(current?.hezi?.users) ? current.hezi.users : [];
+        const targetUser = usersList.find((u) => u.id === body.userId);
+        if (!targetUser) {
+          return new Response(JSON.stringify({ ok: false, error: "user_not_found" }), {
+            status: 404,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+        const isGlobalStaff = session.role === "admin" || session.role === "professor";
+        const isPartnerOwner =
+          session.role === "partner" &&
+          Boolean(session.partnerId) &&
+          (targetUser.basePartnerId === session.partnerId ||
+            targetUser.base_partner_id === session.partnerId);
+        if (!isGlobalStaff && !isPartnerOwner) {
+          return new Response(JSON.stringify({ ok: false, error: "forbidden" }), {
+            status: 403,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        const nowTs = Date.now();
+        const updatedUser: HeziUser = {
+          ...targetUser,
+          enrollment_status: body.enrollmentStatus,
+          st:
+            body.enrollmentStatus === "regular" && targetUser.tipo === "aluno"
+              ? "ativo"
+              : targetUser.st,
+        };
+        const nextUsers = usersList.map((u) => (u.id === targetUser.id ? updatedUser : u));
+        const nextHezi = { ...current.hezi, users: nextUsers, lastModified: nowTs };
         saveHeziStateToDb(nextHezi, nowTs);
         await saveHeziToSupabase(nextHezi, nowTs);
 
@@ -1285,6 +1437,29 @@ export default {
             });
           }
 
+          if (Array.isArray(body.event?.participants)) {
+            const seenUids = new Set<number>();
+            for (const p of body.event.participants) {
+              const uids = Array.isArray(p.rosterUserIds) && p.rosterUserIds.length > 0
+                ? p.rosterUserIds
+                : typeof p.userId === "number"
+                  ? [p.userId]
+                  : [];
+              for (const uid of uids) {
+                if (seenUids.has(uid)) {
+                  return new Response(
+                    JSON.stringify({ ok: false, error: "duplicate_user_in_teams", userId: uid }),
+                    {
+                      status: 400,
+                      headers: { "content-type": "application/json", "cache-control": "no-store" },
+                    },
+                  );
+                }
+                seenUids.add(uid);
+              }
+            }
+          }
+
           const capPartnerTier = (
             raw?: HeziEventItem["sanctionTier"],
           ): HeziEventItem["sanctionTier"] => {
@@ -1461,6 +1636,15 @@ export default {
         }
 
         const isGlobalStaff = session.role === "admin" || session.role === "professor";
+        const partnerObj = ev.partnerId
+          ? partnersList.find((p) => p.id === ev.partnerId)
+          : null;
+        if (ev.partnerId && !isGlobalStaff && (!partnerObj?.active || !partnerObj?.modules?.events)) {
+          return new Response(JSON.stringify({ ok: false, error: "partner_or_events_disabled" }), {
+            status: 403,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
         const isPartnerOwner =
           session.role === "partner" && Boolean(session.partnerId) && ev.partnerId === session.partnerId;
         if (!isGlobalStaff && !isPartnerOwner) {
@@ -1499,9 +1683,38 @@ export default {
 
         const modality = body.modality || ev.modality || "1x1";
         const category = body.category || ev.category || "open_masc";
+        const seenPlayedUids = new Set<number>();
+        for (const p of played) {
+          const uids =
+            (modality === "3x3" || modality === "5x5") &&
+            Array.isArray(p.rosterUserIds) &&
+            p.rosterUserIds.length > 0
+              ? p.rosterUserIds
+              : typeof p.userId === "number"
+                ? [p.userId]
+                : [];
+          for (const uid of uids) {
+            if (seenPlayedUids.has(uid)) {
+              return new Response(
+                JSON.stringify({ ok: false, error: "duplicate_user_in_teams", userId: uid }),
+                {
+                  status: 400,
+                  headers: { "content-type": "application/json", "cache-control": "no-store" },
+                },
+              );
+            }
+            seenPlayedUids.add(uid);
+          }
+        }
+
         const requestedTier = ev.sanctionTier || "HEZI_100";
+        const durationDays = parseEventDurationDays(ev);
         const effectiveTier =
-          played.length < 8 ? downgradeTierOneStep(requestedTier) : requestedTier;
+          durationDays > 7
+            ? "HEZI_50"
+            : played.length < 8
+              ? downgradeTierOneStep(requestedTier)
+              : requestedTier;
 
         // Auditoria >= 80% apenas sobre atletas com conta cadastrada que jogaram (walk-ins não diluem denominador)
         let auditStatus: "approved" | "pending_audit" = "approved";
@@ -1737,6 +1950,15 @@ export default {
         let nextEv = { ...ev };
 
         if (body.decision === "approve_hp") {
+          if (ev.auditStatus === "approved") {
+            return new Response(
+              JSON.stringify({ ok: true, event: ev, hpLedger: existingLedger, users: usersList }),
+              {
+                status: 200,
+                headers: { "content-type": "application/json", "cache-control": "no-store" },
+              },
+            );
+          }
           const played = (ev.participants || []).filter((p) => p.status !== "wo");
           const modality = ev.modality || "1x1";
           const category = ev.category || "open_masc";
@@ -1824,6 +2046,18 @@ export default {
           });
           nextEv = { ...ev, auditStatus: "approved", auditReason: undefined };
         } else if (body.decision === "gp_only") {
+          if (ev.auditStatus === "gp_only") {
+            return new Response(
+              JSON.stringify({ ok: true, event: ev, hpLedger: existingLedger, users: usersList }),
+              {
+                status: 200,
+                headers: { "content-type": "application/json", "cache-control": "no-store" },
+              },
+            );
+          }
+          nextLedger = existingLedger.map((e) =>
+            e.eventId === ev.id ? { ...e, status: "revoked" as const } : e,
+          );
           const prt = ev.partnerId ? partnersList.find((p) => p.id === ev.partnerId) : null;
           const usePartnerWallet = Boolean(prt && prt.modules?.heziPass);
           const walletId = usePartnerWallet ? prt.id : "hezi";
@@ -1840,9 +2074,17 @@ export default {
             if (Array.isArray(p.rosterUserIds)) p.rosterUserIds.forEach((id) => playedUids.add(id));
           }
           nextUsers = usersList.map((u) => {
-            if (!playedUids.has(u.id)) return u;
+            const hadLedger = existingLedger.some((e) => e.eventId === ev.id && e.userId === u.id);
+            const nextHp = hadLedger ? getUserHpFromLedger(u, nextLedger) : u.hp;
+            if (!playedUids.has(u.id)) {
+              return hadLedger ? { ...u, hp: nextHp } : u;
+            }
+            const deterministicId = `gp-audit-${ev.id}-${u.id}`;
+            if ((u.gpHistory || []).some((h) => h.id === deterministicId)) {
+              return hadLedger ? { ...u, hp: nextHp } : u;
+            }
             const entry = {
-              id: `gp-ev-${ev.id}-${u.id}-${nowTs}`,
+              id: deterministicId,
               amount: gpPts,
               baseAmount: gpPts,
               reason: `Participação: ${ev.t}`,
@@ -1860,6 +2102,7 @@ export default {
             );
             return {
               ...u,
+              hp: nextHp,
               gpHistory: nextHistory,
               gpByPartner: nextGpByPartner,
               gp: nextGpByPartner["hezi"] ?? u.gp ?? 0,
