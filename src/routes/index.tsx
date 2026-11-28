@@ -106,6 +106,7 @@ import { Home, Pelada } from "@/components/hezi/HomeAndEvents";
 import { Painel, RankingsPage, NotificacoesPlayerModal } from "@/components/hezi/PlayerProfile";
 import { Staff } from "@/components/hezi/AdminPanels";
 import { PartnerDashboardPage } from "@/features/partners/pages/PartnerDashboardPage";
+import { BecomePartnerPage } from "@/features/partners/pages/BecomePartnerPage";
 import { usePartnerStore } from "@/features/partners/services/partnerService";
 import { TeamsPage } from "@/features/teams/pages/TeamsPage";
 
@@ -1047,7 +1048,7 @@ function HeziSuperApp() {
                           : "text-white")
                       }
                     >
-                      QUERO SER ASSINANTE
+                      QUERO SER PARCEIRO
                     </button>
                   </>
                 )}
@@ -1388,7 +1389,7 @@ function HeziSuperApp() {
               onOpenRegister={() => setCad(true)}
             />
           ) : tab === "assinante" ? (
-            <AssinantePage S={S} />
+            <BecomePartnerPage onBack={() => setTab("home")} />
           ) : tab === "rankings" ? (
             <RankingsPage S={S} />
           ) : tab === "teams" ? (
