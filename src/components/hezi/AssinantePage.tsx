@@ -24,8 +24,8 @@ export function AssinantePage({ S }: { S: AppContextProps }) {
     },
     {
       icon: <Zap className="w-5 h-5 text-[#FF5400]" />,
-      title: "Multiplicador de Grind Points (GP)",
-      desc: "Assinantes ganham o dobro de Grind Points (GP) nos treinos, ao entrar na pelada e eventos, desbloqueando meias, adesivos, cupons e camisetas no Hezi Pass na metade do tempo.",
+      title: "Hezi Pass & Evolução Contínua",
+      desc: "Ganhe Grind Points (GP) a cada treino confirmado e participe da progressão oficial do Hezi Pass da temporada.",
     },
     {
       icon: <Shirt className="w-5 h-5 text-[#FF5400]" />,

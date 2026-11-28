@@ -864,7 +864,12 @@ export function LoginPage({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           sid: candidateUser.id,
-          role: candidateUser.isModerator ? "admin" : candidateUser.tipo,
+          role: candidateUser.isModerator
+            ? "admin"
+            : candidateUser.managedPartnerId
+              ? "partner"
+              : candidateUser.tipo,
+          partnerId: candidateUser.managedPartnerId,
         }),
       }).catch(() => {});
       setFailedAttempts(0);

@@ -1,6 +1,7 @@
 import type {
   HeziEventItem,
   HeziNotification,
+  HeziPartner,
   HeziUser,
 } from "@/lib/hezi/store";
 
@@ -12,19 +13,25 @@ export type StaffSubTabKey =
   | "av"
   | "al"
   | "us"
+  | "pa"
   | "db"
   | "perfil";
 
 export interface AppContextProps {
   users: HeziUser[];
   evs: HeziEventItem[];
+  partners: HeziPartner[];
+  currentPartner: HeziPartner | null;
   setEvs: (evs: HeziEventItem[]) => void;
   notifications: HeziNotification[];
   me: HeziUser | null;
-  role: "visitante" | "jogador" | "aluno" | "professor" | "admin";
+  role: "visitante" | "jogador" | "aluno" | "professor" | "partner" | "admin";
   upd: (id: number, patch: Partial<HeziUser>) => void;
   addUser: (u: HeziUser) => void;
   deleteUser: (id: number) => void;
+  addPartner: (p: HeziPartner) => void;
+  updPartner: (id: string, patch: Partial<HeziPartner>) => void;
+  deletePartner: (id: string) => void;
   say: (msg: string) => void;
   join: (eid: number) => void;
   leaveQueue: (eid: number) => void;

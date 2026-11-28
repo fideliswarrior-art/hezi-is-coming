@@ -313,10 +313,14 @@ function HeziSuperApp() {
   const {
     users,
     evs,
+    partners,
     notifications,
     updUser,
     addUser,
     deleteUser: delUserAction,
+    addPartner,
+    updPartner,
+    deletePartner,
     setEvs,
     addQueue,
     removeQueue,
@@ -348,27 +352,35 @@ function HeziSuperApp() {
 
   const me =
     typeof sid === "number" ? users.find((x) => x.id === sid) || null : null;
+  const currentPartner =
+    me?.managedPartnerId
+      ? (partners || []).find((p) => p.id === me.managedPartnerId) || null
+      : null;
   const role: AppContextProps["role"] =
     sid === "admin" || me?.isModerator
       ? "admin"
       : sid === "prof"
         ? "professor"
-        : me
-          ? me.tipo
-          : "visitante";
+        : me?.managedPartnerId && currentPartner?.active
+          ? "partner"
+          : me
+            ? me.tipo
+            : "visitante";
 
   const say = (t: string) => {
     setToast(t);
     window.setTimeout(() => setToast(""), 2800);
   };
 
-  const syncUserToCourtMaster = (u: HeziUser) => {
+  const syncUserToCourtMaster = (u: HeziUser, eventId: number) => {
     const displayName = (u.apelido && u.apelido.trim()) || u.nome;
-    const status = getPlayerPeladaStatus(peladaStore, {
+    const evPelada = peladaStore.getEventPelada(eventId);
+    const status = getPlayerPeladaStatus(evPelada, {
       userId: String(u.id),
       name: displayName,
     });
     if (status.status === "not-in-pelada") {
+      peladaStore.setActiveEventId(eventId);
       peladaStore.addPlayer(displayName, {
         role: u.tipo === "aluno" ? "aluno" : "convencional",
         userId: String(u.id),
@@ -377,22 +389,25 @@ function HeziSuperApp() {
     }
   };
 
-  // Seed initial Pelada queue into Court Master if empty
+  // Seed initial Pelada queue into Court Master if empty (only for courtMasterEnabled events)
   useEffect(() => {
-    if (Object.keys(peladaStore.players).length === 0) {
-      const peladaEv = evs.find((e) => e.tp === "Pelada") || evs[0];
-      if (peladaEv) {
-        peladaEv.f.forEach((uid) => {
-          const u = users.find((x) => x.id === uid);
-          if (u) {
-            peladaStore.addPlayer(u.nome, {
-              role: u.tipo === "aluno" ? "aluno" : "convencional",
-              userId: String(u.id),
-              position: u.pos,
-            });
-          }
-        });
-      }
+    const peladaEv = evs.find((e) => e.courtMasterEnabled);
+    if (
+      peladaEv &&
+      Object.keys(peladaStore.getEventPelada(peladaEv.id).players).length === 0 &&
+      peladaEv.f.length > 0
+    ) {
+      peladaStore.setActiveEventId(peladaEv.id);
+      peladaEv.f.forEach((uid) => {
+        const u = users.find((x) => x.id === uid);
+        if (u) {
+          peladaStore.addPlayer(u.nome, {
+            role: u.tipo === "aluno" ? "aluno" : "convencional",
+            userId: String(u.id),
+            position: u.pos,
+          });
+        }
+      });
     }
   }, [evs, peladaStore, users]);
 
@@ -471,13 +486,13 @@ function HeziSuperApp() {
       timeLabel: formatTimeHHMM(nowTs),
       message: alreadyRewarded
         ? `${u.nome} solicitou retornar à fila de "${targetEv.t}" (Grind Points deste evento já foram creditados anteriormente).`
-        : `${u.nome} solicitou entrar na fila de "${targetEv.t}". Ao aprovar, entra na fila e ganha +${pts} Grind Points (GP)${isSub ? " (2x Assinante)" : ""}.`,
+        : `${u.nome} solicitou entrar na fila de "${targetEv.t}". Ao aprovar, entra na fila e ganha +${pts} Grind Points (GP).`,
     });
 
     say(
       alreadyRewarded
         ? "Solicitação de retorno enviada ao Administrador! 🏀"
-        : `Solicitação enviada ao Administrador! Ao ser aceita, você entra na fila e ganha +${pts} HP${isSub ? " (2x Assinante)" : ""} 🏀`,
+        : `Solicitação enviada ao Administrador! Ao ser aceita, você entra na fila e ganha +${pts} GP 🏀`,
     );
   };
 
@@ -494,7 +509,7 @@ function HeziSuperApp() {
       return;
     }
     if (targetEv?.tp === "Treino" && me.tipo !== "aluno") {
-      return say("Treino exclusivo para assinantes assinantes Hezi Skills!");
+      return say("Treino exclusivo para assinantes Hezi Skills!");
     }
     sendQueueRequestForUser(me, eid);
   };
@@ -505,17 +520,21 @@ function HeziSuperApp() {
     // 1) Remove da fila do evento na plataforma Hezi
     removeQueue(eid, me.id);
 
-    // 2) Se for Pelada, remove também do Court Master (peladaStore)
+    // 2) Se o evento usa Court Master, remove também da instância isolada
     const targetEv = evs.find((e) => e.id === eid);
-    if (!targetEv || targetEv.tp === "Pelada") {
-      const matchingPlayers = Object.values(peladaStore.players).filter(
+    if (targetEv?.courtMasterEnabled) {
+      const evPelada = peladaStore.getEventPelada(targetEv.id);
+      const matchingPlayers = Object.values(evPelada.players).filter(
         (p) =>
           p.userId === String(me.id) ||
           p.name.trim().toLowerCase() === me.nome.trim().toLowerCase(),
       );
-      matchingPlayers.forEach((p) => {
-        peladaStore.removePlayer(p.id);
-      });
+      if (matchingPlayers.length > 0) {
+        peladaStore.setActiveEventId(targetEv.id);
+        matchingPlayers.forEach((p) => {
+          peladaStore.removePlayer(p.id);
+        });
+      }
     }
 
     // 3) Cancela solicitações pendentes desse usuário para este evento
@@ -555,11 +574,10 @@ function HeziSuperApp() {
         targetUser.id,
       );
       const pts = getEventEntryPoints(targetUser, 5);
-      const isSub = isActiveSubscriber(targetUser);
 
       addQueue(targetEv.id, targetUser.id);
-      if (targetEv.tp === "Pelada") {
-        syncUserToCourtMaster(targetUser);
+      if (targetEv.courtMasterEnabled) {
+        syncUserToCourtMaster(targetUser, targetEv.id);
       }
 
       const nowTs = Date.now();
@@ -570,10 +588,10 @@ function HeziSuperApp() {
         const gpEntry = {
           id: `gp-ev-${nowTs}-${targetUser.id}`,
           amount: pts,
-          baseAmount: isSub ? Math.round(pts / 2) : pts,
+          baseAmount: pts,
           reason: `Check-in: ${targetEv.t}`,
           date: new Date().toLocaleDateString("pt-BR"),
-          doubled: isSub,
+          doubled: false,
         };
         updUser(targetUser.id, {
           gp: (targetUser.gp ?? 0) + pts,
@@ -584,26 +602,36 @@ function HeziSuperApp() {
           id: `notif-info-${nowTs}-${targetUser.id}`,
           type: "system",
           fromUserId: me?.id || 0,
-          fromUserName: role === "admin" ? "Administrador" : "Professor",
+          fromUserName:
+            role === "admin"
+              ? "Administrador"
+              : role === "partner"
+                ? currentPartner?.name || "Parceiro"
+                : "Professor",
           toUserId: targetUser.id,
           eventId: targetEv.id,
           eventTitle: targetEv.t,
           status: "accepted",
           createdAt: nowTs,
           timeLabel: formatTimeHHMM(nowTs),
-          message: `Sua entrada em "${targetEv.t}" foi aprovada! Você entrou na fila e ganhou +${pts} Grind Points (GP)${isSub ? " (Dobro 2x Assinante)" : ""}! 🏀`,
+          message: `Sua entrada em "${targetEv.t}" foi aprovada! Você entrou na fila e ganhou +${pts} Grind Points (GP)! 🏀`,
         });
 
         say(
-          `✅ ${targetUser.nome} aprovado na fila e recebeu +${pts} Grind Points (GP)${isSub ? " (2x Assinante)" : ""}!`,
+          `✅ ${targetUser.nome} aprovado na fila e recebeu +${pts} Grind Points (GP)!`,
         );
       } else {
-        // Já recebeu HP neste evento anteriormente: entra na fila sem ganhar HP repetido
+        // Já recebeu GP neste evento anteriormente: entra na fila sem ganhar GP repetido
         addNotification({
           id: `notif-info-${nowTs}-${targetUser.id}`,
           type: "system",
           fromUserId: me?.id || 0,
-          fromUserName: role === "admin" ? "Administrador" : "Professor",
+          fromUserName:
+            role === "admin"
+              ? "Administrador"
+              : role === "partner"
+                ? currentPartner?.name || "Parceiro"
+                : "Professor",
           toUserId: targetUser.id,
           eventId: targetEv.id,
           eventTitle: targetEv.t,
@@ -614,7 +642,7 @@ function HeziSuperApp() {
         });
 
         say(
-          `✅ ${targetUser.nome} entrou novamente na fila (HP deste evento já liberado anteriormente).`,
+          `✅ ${targetUser.nome} entrou novamente na fila (GP deste evento já liberado anteriormente).`,
         );
       }
     }
@@ -677,9 +705,12 @@ function HeziSuperApp() {
 
     if (!fromUser || !toUser) return;
 
-    // Garante que ambos estejam sincronizados no Court Master
-    syncUserToCourtMaster(fromUser);
-    syncUserToCourtMaster(toUser);
+    const evId = n.eventId ?? evs.find((e) => e.courtMasterEnabled)?.id ?? 0;
+
+    // Garante que ambos estejam sincronizados no Court Master do evento
+    syncUserToCourtMaster(fromUser, evId);
+    syncUserToCourtMaster(toUser, evId);
+    peladaStore.setActiveEventId(evId);
 
     const res = peladaStore.groupPlayersByUser(
       {
@@ -779,11 +810,12 @@ function HeziSuperApp() {
   };
 
   const openCourtMaster = () => {
-    const peladaEv = evs.find((e) => e.tp === "Pelada");
+    const peladaEv = evs.find((e) => e.courtMasterEnabled);
     if (peladaEv) {
+      peladaStore.setActiveEventId(peladaEv.id);
       peladaEv.f.forEach((uid) => {
         const u = users.find((x) => x.id === uid);
-        if (u) syncUserToCourtMaster(u);
+        if (u) syncUserToCourtMaster(u, peladaEv.id);
       });
     }
     setStaffSubTab("cm");
@@ -793,12 +825,17 @@ function HeziSuperApp() {
   const S: AppContextProps = {
     users,
     evs,
+    partners: partners || [],
+    currentPartner,
     setEvs,
     notifications,
     me,
     role,
     upd: updUser,
     addUser,
+    addPartner,
+    updPartner,
+    deletePartner,
     deleteUser: (id: number) => {
       const u = users.find((x) => x.id === id);
       delUserAction(id);
@@ -835,7 +872,7 @@ function HeziSuperApp() {
     setSelectedEventId,
   };
 
-  const staff = role === "admin" || role === "professor";
+  const staff = role === "admin" || role === "professor" || role === "partner";
   const isWideCourtMaster =
     staff &&
     (tab === "pelada" || (tab === "painel" && staffSubTab === "cm"));
@@ -1031,11 +1068,13 @@ function HeziSuperApp() {
                                 ? "🛡️ Moderador"
                                 : role === "admin"
                                   ? "🔑 Administrador"
-                                  : role === "professor"
-                                    ? "🧑‍🏫 Professor"
-                                    : me?.tipo === "aluno" && me?.st !== "ex_aluno"
-                                      ? "⚡ Assinante VIP"
-                                      : "🏀 Usuário"}
+                                  : role === "partner"
+                                    ? `🏢 Parceiro · ${currentPartner?.name || "Projeto"}`
+                                    : role === "professor"
+                                      ? "🧑‍🏫 Professor"
+                                      : me?.tipo === "aluno" && me?.st !== "ex_aluno"
+                                        ? "⚡ Assinante VIP"
+                                        : "🏀 Usuário"}
                           </span>
                         </div>
                       </div>
@@ -1119,7 +1158,13 @@ function HeziSuperApp() {
                                 >
                                   <span className="flex items-center gap-2.5">
                                     <ShieldAlert className="w-4 h-4 text-[#FF5400]" />
-                                    {me?.isModerator ? "Moderador" : role === "admin" ? "Administrador" : "Professor"}
+                                    {me?.isModerator
+                                      ? "Moderador"
+                                      : role === "admin"
+                                        ? "Administrador"
+                                        : role === "partner"
+                                          ? `Parceiro · ${currentPartner?.name || "Painel"}`
+                                          : "Professor"}
                                   </span>
                                   {modMenuOpen ? (
                                     <ChevronUp className="w-3.5 h-3.5 text-[#9CA3AF]" />
@@ -1129,13 +1174,30 @@ function HeziSuperApp() {
                                 </button>
                                 {modMenuOpen && (
                                   <div className="pl-3 space-y-1">
-                                    {(
-                                      [
-                                        ["al", "⚡ Assinantes"],
-                                        ["us", "🏀 Usuários"],
-                                        ["ev", "📅 Eventos"],
-                                        ...(role === "admin" ? [["db", "🗄️ Banco de Dados"]] : []),
-                                      ] as [StaffSubTabKey, string][]
+                                    {(role === "partner"
+                                      ? ([
+                                          ...(currentPartner?.modules.training
+                                            ? [["al", "⚡ Alunos & Treinos"] as [StaffSubTabKey, string]]
+                                            : []),
+                                          ...(currentPartner?.modules.events
+                                            ? [["ev", "📅 Eventos"] as [StaffSubTabKey, string]]
+                                            : []),
+                                          ...(currentPartner?.modules.ovr
+                                            ? [["av", "📊 Avaliar OVR"] as [StaffSubTabKey, string]]
+                                            : []),
+                                          ["nf", "🔔 Notificações"] as [StaffSubTabKey, string],
+                                        ] as [StaffSubTabKey, string][])
+                                      : ([
+                                          ["al", "⚡ Assinantes"],
+                                          ["us", "🏀 Usuários"],
+                                          ["ev", "📅 Eventos"],
+                                          ...(role === "admin"
+                                            ? [
+                                                ["pa", "🏢 Parceiros"] as [StaffSubTabKey, string],
+                                                ["db", "🗄️ Banco de Dados"] as [StaffSubTabKey, string],
+                                              ]
+                                            : []),
+                                        ] as [StaffSubTabKey, string][])
                                     ).map(([key, label]) => (
                                       <button
                                         key={key}

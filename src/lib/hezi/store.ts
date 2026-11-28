@@ -274,6 +274,51 @@ export const mkR = (
   return { ...r, ...o };
 };
 
+export type PartnerPackageTier =
+  | "events_only"
+  | "project_pass"
+  | "official_center"
+  | "custom";
+
+export interface PartnerModules {
+  events: boolean;
+  training: boolean;
+  heziPass: boolean;
+  ovr: boolean;
+}
+
+export const PARTNER_PACKAGE_PRESETS: Record<
+  Exclude<PartnerPackageTier, "custom">,
+  { label: string; description: string; modules: PartnerModules }
+> = {
+  events_only: {
+    label: "1. Arena & Eventos",
+    description: "Eventos (HP) + Pelada / Court Master opcional por evento",
+    modules: { events: true, training: false, heziPass: false, ovr: false },
+  },
+  project_pass: {
+    label: "2. Gestão de Projeto",
+    description: "Eventos + Treinos & Chamada + Hezi Pass (GP)",
+    modules: { events: true, training: true, heziPass: true, ovr: false },
+  },
+  official_center: {
+    label: "3. Centro Oficial (Full)",
+    description: "Operação completa: Eventos + Treinos + Hezi Pass + Avaliador OVR",
+    modules: { events: true, training: true, heziPass: true, ovr: true },
+  },
+};
+
+export interface HeziPartner {
+  id: string;
+  name: string;
+  slug: string;
+  city: string;
+  packageTier: PartnerPackageTier;
+  modules: PartnerModules;
+  active: boolean;
+  createdAt: number;
+}
+
 export interface HeziUser {
   id: number;
   tipo: "aluno" | "jogador" | "professor";
@@ -303,6 +348,8 @@ export interface HeziUser {
   autorizacaoImagem?: boolean;
   autorizacaoImagemData?: string;
   isModerator?: boolean;
+  basePartnerId?: string;
+  managedPartnerId?: string;
   dominantHand?: "destro" | "canhoto";
   evalDraft?: {
     r: Record<string, number>;
@@ -349,6 +396,9 @@ export interface HeziEventItem {
   f: number[];
   rewardedUids?: number[];
   aoVivoAgora?: boolean;
+  partnerId?: string;
+  city?: string;
+  courtMasterEnabled?: boolean;
 }
 
 export function isActiveSubscriber(u?: HeziUser | null): boolean {
@@ -356,10 +406,10 @@ export function isActiveSubscriber(u?: HeziUser | null): boolean {
 }
 
 export function calcHeziPoints(
-  u: HeziUser | null | undefined,
+  _u: HeziUser | null | undefined,
   basePoints: number,
 ): number {
-  return isActiveSubscriber(u) ? basePoints * 2 : basePoints;
+  return basePoints;
 }
 
 export function getEventEntryPoints(
@@ -499,11 +549,15 @@ export interface HeziPlatformState {
   lastModified: number;
   users: HeziUser[];
   evs: HeziEventItem[];
+  partners: HeziPartner[];
   notifications: HeziNotification[];
   eventHistory: HeziEventHistoryEntry[];
   updUser: (id: number, patch: Partial<HeziUser>) => void;
   addUser: (u: HeziUser) => void;
   deleteUser: (id: number) => void;
+  addPartner: (p: HeziPartner) => void;
+  updPartner: (id: string, patch: Partial<HeziPartner>) => void;
+  deletePartner: (id: string) => void;
   setEvs: (evs: HeziEventItem[]) => void;
   updateEvent: (id: number, patch: Partial<HeziEventItem>) => void;
   addQueue: (eid: number, uid: number) => void;
@@ -516,7 +570,7 @@ export interface HeziPlatformState {
   deleteEventHistory: (id: string) => void;
   hydrateFromRemote: (
     remote: Partial<
-      Pick<HeziPlatformState, "lastModified" | "users" | "evs" | "notifications" | "eventHistory">
+      Pick<HeziPlatformState, "lastModified" | "users" | "evs" | "partners" | "notifications" | "eventHistory">
     >,
   ) => void;
 }
@@ -527,6 +581,7 @@ export const useHeziPlatform = create<HeziPlatformState>()(
       lastModified: 0,
       users: U0,
       evs: E0,
+      partners: [],
       notifications: [],
       eventHistory: [],
 
@@ -569,6 +624,35 @@ export const useHeziPlatform = create<HeziPlatformState>()(
             })),
           };
         }),
+
+      addPartner: (p) =>
+        set((s) => ({
+          ...s,
+          lastModified: Date.now(),
+          partners: [...(s.partners || []), p],
+        })),
+
+      updPartner: (id, patch) =>
+        set((s) => ({
+          ...s,
+          lastModified: Date.now(),
+          partners: (s.partners || []).map((p) =>
+            p.id === id ? { ...p, ...patch } : p,
+          ),
+        })),
+
+      deletePartner: (id) =>
+        set((s) => ({
+          ...s,
+          lastModified: Date.now(),
+          partners: (s.partners || []).filter((p) => p.id !== id),
+          users: s.users.map((u) => ({
+            ...u,
+            basePartnerId: u.basePartnerId === id ? undefined : u.basePartnerId,
+            managedPartnerId:
+              u.managedPartnerId === id ? undefined : u.managedPartnerId,
+          })),
+        })),
 
       setEvs: (evs) =>
         set((s) => ({
@@ -660,6 +744,7 @@ export const useHeziPlatform = create<HeziPlatformState>()(
           ...s,
           ...remote,
           evs: remote.evs ? normalizeEvents(remote.evs) : s.evs,
+          partners: remote.partners ?? s.partners ?? [],
           notifications: remote.notifications ?? s.notifications,
           eventHistory: remote.eventHistory ?? s.eventHistory ?? [],
         })),
@@ -670,6 +755,7 @@ export const useHeziPlatform = create<HeziPlatformState>()(
         lastModified: s.lastModified,
         users: s.users,
         evs: s.evs,
+        partners: s.partners,
         notifications: s.notifications,
         eventHistory: s.eventHistory,
       }),

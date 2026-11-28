@@ -17,6 +17,8 @@ export const useSyncStatus = create<{
 
 function extractPeladaData(s: PeladaState) {
   return {
+    activeEventId: s.activeEventId ?? 0,
+    peladasByEvent: s.peladasByEvent ?? {},
     players: s.players,
     teams: s.teams,
     queue: s.queue,
@@ -45,6 +47,7 @@ function extractHeziData(s: HeziPlatformState) {
     lastModified: s.lastModified,
     users: s.users,
     evs: s.evs,
+    partners: s.partners ?? [],
     notifications: s.notifications,
     eventHistory: s.eventHistory,
   };

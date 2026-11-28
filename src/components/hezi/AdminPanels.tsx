@@ -67,11 +67,15 @@ import {
   formatTimeHHMM,
   isActiveSubscriber,
   getEventEntryPoints,
+  PARTNER_PACKAGE_PRESETS,
   type CatKey,
   type NanoKey,
   type HeziUser,
   type HeziEventItem,
   type HeziNotification,
+  type HeziPartner,
+  type PartnerModules,
+  type PartnerPackageTier,
 } from "@/lib/hezi/store";
 import {
   usePelada,
@@ -1540,13 +1544,17 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
 }
 
 export function Eventos({ S }: { S: AppContextProps }) {
+  const isPartnerRole = S.role === "partner" && Boolean(S.currentPartner);
   const [f, setF] = useState({
     t: "",
     tp: "Pelada",
     dia: "",
     hora: "",
     l: "",
+    city: S.currentPartner?.city || "",
     r: "",
+    partnerId: S.currentPartner?.id || "",
+    courtMasterEnabled: false,
   });
 
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -1555,12 +1563,19 @@ export function Eventos({ S }: { S: AppContextProps }) {
     tp: "Pelada",
     q: "",
     l: "",
+    city: "",
     r: "",
+    partnerId: "",
+    courtMasterEnabled: false,
   });
 
   const peladaStore = usePelada();
   const maxTeamSize = getMaxTeamSize(peladaStore.gameFormat);
   const [openCourtEventId, setOpenCourtEventId] = useState<number | null>(null);
+
+  const visibleEvents = isPartnerRole
+    ? S.evs.filter((ev) => ev.partnerId === S.currentPartner!.id)
+    : S.evs;
 
   return (
     <div className="space-y-3">
@@ -1574,17 +1589,41 @@ export function Eventos({ S }: { S: AppContextProps }) {
           onChange={(e) => setF({ ...f, t: e.target.value })}
           className="w-full bg-[#F4F5F7] rounded-xl px-4 py-3 text-sm outline-none"
         />
-        <select
-          value={f.tp}
-          onChange={(e) => setF({ ...f, tp: e.target.value })}
-          className="w-full bg-[#F4F5F7] rounded-xl px-4 py-3 text-sm font-semibold outline-none"
-        >
-          {["Pelada", "Treino", "Torneio"].map((p) => (
-            <option key={p} value={p}>
-              Tipo: {p}
-            </option>
-          ))}
-        </select>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <select
+            value={f.tp}
+            onChange={(e) => setF({ ...f, tp: e.target.value })}
+            className="w-full bg-[#F4F5F7] rounded-xl px-4 py-3 text-sm font-semibold outline-none"
+          >
+            {["Pelada", "Treino", "Torneio"].map((p) => (
+              <option key={p} value={p}>
+                Tipo: {p}
+              </option>
+            ))}
+          </select>
+          {!isPartnerRole ? (
+            <select
+              value={f.partnerId}
+              onChange={(e) => {
+                const pid = e.target.value;
+                const p = S.partners.find((x) => x.id === pid);
+                setF({ ...f, partnerId: pid, city: p?.city || f.city });
+              }}
+              className="w-full bg-[#F4F5F7] rounded-xl px-4 py-3 text-sm font-semibold outline-none"
+            >
+              <option value="">Organizador: HEZI Oficial</option>
+              {S.partners.map((p) => (
+                <option key={p.id} value={p.id}>
+                  Parceiro: {p.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <div className="bg-[#FFF4EE] border border-[#FF5400]/30 rounded-xl px-4 py-3 text-xs font-extrabold text-[#FF5400] flex items-center">
+              🏢 Parceiro: {S.currentPartner?.name}
+            </div>
+          )}
+        </div>
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label className="text-[11px] font-bold text-[#6E7381] block mb-1">
@@ -1614,40 +1653,84 @@ export function Eventos({ S }: { S: AppContextProps }) {
           <strong>&ldquo;Está rolando&rdquo;</strong> a partir de{" "}
           <strong>30 minutos antes</strong> do horário programado.
         </p>
-        <input
-          value={f.l}
-          placeholder="Quadra / local (ex: Quadra Central)"
-          onChange={(e) => setF({ ...f, l: e.target.value })}
-          className="w-full bg-[#F4F5F7] rounded-xl px-4 py-3 text-sm outline-none"
-        />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input
+            value={f.l}
+            placeholder="Quadra / local (ex: Quadra Central)"
+            onChange={(e) => setF({ ...f, l: e.target.value })}
+            className="w-full bg-[#F4F5F7] rounded-xl px-4 py-3 text-sm outline-none"
+          />
+          <input
+            value={f.city}
+            placeholder="Cidade (ex: São Paulo)"
+            onChange={(e) => setF({ ...f, city: e.target.value })}
+            className="w-full bg-[#F4F5F7] rounded-xl px-4 py-3 text-sm outline-none"
+          />
+        </div>
         <input
           value={f.r}
           placeholder="Descrição / Regras (ex: Regras FIBA, 7 pontos ou 7 minutos)"
           onChange={(e) => setF({ ...f, r: e.target.value })}
           className="w-full bg-[#F4F5F7] rounded-xl px-4 py-3 text-sm outline-none"
         />
+        <label className="flex items-center gap-2.5 bg-[#F4F5F7] rounded-xl px-4 py-3 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={f.courtMasterEnabled}
+            onChange={(e) =>
+              setF({ ...f, courtMasterEnabled: e.target.checked })
+            }
+            className="w-4 h-4 accent-[#FF5400]"
+          />
+          <div className="text-xs">
+            <span className="font-extrabold text-[#111317]">
+              Ativar Court Master (opcional)
+            </span>
+            <p className="text-[11px] text-[#6E7381]">
+              Cria uma quadra isolada para gerenciar fila, times e cronômetro deste evento.
+            </p>
+          </div>
+        </label>
         <Btn
           dis={!f.t.trim() || !f.dia || !f.hora}
           onClick={() => {
             const [yyyy, mm, dd] = f.dia.split("-");
             const formattedQ = `${dd}/${mm}/${yyyy} · ${f.hora}`;
-            if (f.tp === "Pelada" && !S.evs.some((ev: any) => ev.tp === "Pelada")) {
+            const newId = Date.now();
+            const resolvedPartnerId = isPartnerRole
+              ? S.currentPartner?.id
+              : f.partnerId || undefined;
+            if (f.courtMasterEnabled) {
+              peladaStore.setActiveEventId(newId);
               peladaStore.resetNight();
             }
             S.setEvs([
               ...S.evs,
               {
-                id: Date.now(),
+                id: newId,
                 t: f.t,
                 tp: f.tp,
                 q: formattedQ,
                 l: f.l,
+                city: f.city.trim() || undefined,
                 r: f.r,
                 f: [],
                 rewardedUids: [],
+                partnerId: resolvedPartnerId,
+                courtMasterEnabled: f.courtMasterEnabled,
               },
             ]);
-            setF({ t: "", tp: "Pelada", dia: "", hora: "", l: "", r: "" });
+            setF({
+              t: "",
+              tp: "Pelada",
+              dia: "",
+              hora: "",
+              l: "",
+              city: S.currentPartner?.city || "",
+              r: "",
+              partnerId: S.currentPartner?.id || "",
+              courtMasterEnabled: false,
+            });
             S.say("Evento criado e publicado!");
           }}
           c={OB}
@@ -1657,25 +1740,36 @@ export function Eventos({ S }: { S: AppContextProps }) {
         </Btn>
       </div>
 
-      {S.evs.map((e) => {
+      {visibleEvents.map((e) => {
         const rolling = isEventRollingNow(e, new Date());
+        const orgName = e.partnerId
+          ? S.partners.find((p) => p.id === e.partnerId)?.name || "Parceiro"
+          : "HEZI Oficial";
         return (
           <div key={e.id} className={C + " p-4 space-y-2.5"}>
             <div className="flex justify-between items-start gap-2">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <p className="font-bold text-sm text-[#111317]">
                     {e.t}{" "}
                     <span className="text-[#6E7381] font-medium">
                       · {e.f.length} na fila
                     </span>
                   </p>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F4F5F7] text-[#6E7381]">
+                    {orgName}
+                  </span>
+                  {e.courtMasterEnabled && (
+                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[#FFF4EE] text-[#FF5400]">
+                      Court Master
+                    </span>
+                  )}
                   {rolling && (
                     <Chip c="bg-[#EF4444] text-white">🔥 Está rolando</Chip>
                   )}
                 </div>
                 <p className="text-xs text-[#6E7381]">
-                  {e.q} · {e.l}
+                  {e.q} · {e.l}{e.city ? ` (${e.city})` : ""}
                 </p>
               </div>
               <div className="flex items-center gap-1">
@@ -1691,7 +1785,10 @@ export function Eventos({ S }: { S: AppContextProps }) {
                         tp: e.tp || "Pelada",
                         q: e.q,
                         l: e.l,
+                        city: e.city || "",
                         r: e.r,
+                        partnerId: e.partnerId || "",
+                        courtMasterEnabled: Boolean(e.courtMasterEnabled),
                       });
                     }
                   }}
@@ -1848,13 +1945,79 @@ export function Eventos({ S }: { S: AppContextProps }) {
                     />
                   </div>
                 </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#6E7381] mb-1">
+                      Cidade
+                    </label>
+                    <input
+                      value={editForm.city}
+                      placeholder="ex: São Paulo"
+                      onChange={(ev) =>
+                        setEditForm({ ...editForm, city: ev.target.value })
+                      }
+                      className="w-full bg-white rounded-xl px-3 py-2 text-xs font-medium outline-none border border-[#EAEBEF] focus:ring-2 ring-[#FF5400]"
+                    />
+                  </div>
+                  {!isPartnerRole && (
+                    <div>
+                      <label className="block text-[11px] font-bold text-[#6E7381] mb-1">
+                        Organizador
+                      </label>
+                      <select
+                        value={editForm.partnerId}
+                        onChange={(ev) =>
+                          setEditForm({ ...editForm, partnerId: ev.target.value })
+                        }
+                        className="w-full bg-white rounded-xl px-3 py-2 text-xs font-bold outline-none border border-[#EAEBEF] focus:ring-2 ring-[#FF5400]"
+                      >
+                        <option value="">HEZI Oficial</option>
+                        {S.partners.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+                <label className="flex items-center gap-2 bg-white rounded-xl px-3 py-2 border border-[#EAEBEF] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editForm.courtMasterEnabled}
+                    onChange={(ev) =>
+                      setEditForm({
+                        ...editForm,
+                        courtMasterEnabled: ev.target.checked,
+                      })
+                    }
+                    className="w-4 h-4 accent-[#FF5400]"
+                  />
+                  <span className="text-xs font-bold text-[#111317]">
+                    Ativar Court Master neste evento
+                  </span>
+                </label>
                 <div className="flex items-center gap-2 pt-1">
                   <button
                     type="button"
                     onClick={async () => {
                       if (!editForm.t.trim() || !editForm.q.trim()) return;
                       const nextEvs = S.evs.map((x) =>
-                        x.id === e.id ? { ...x, ...editForm } : x,
+                        x.id === e.id
+                          ? {
+                              ...x,
+                              t: editForm.t,
+                              tp: editForm.tp,
+                              q: editForm.q,
+                              l: editForm.l,
+                              city: editForm.city.trim() || undefined,
+                              r: editForm.r,
+                              partnerId: isPartnerRole
+                                ? x.partnerId
+                                : editForm.partnerId || undefined,
+                              courtMasterEnabled: editForm.courtMasterEnabled,
+                            }
+                          : x,
                       );
                       S.setEvs(nextEvs);
                       setEditingId(null);
@@ -1869,6 +2032,7 @@ export function Eventos({ S }: { S: AppContextProps }) {
                               lastModified: cur.lastModified,
                               users: cur.users,
                               evs: nextEvs,
+                              partners: cur.partners,
                               notifications: cur.notifications,
                             },
                             heziUpdatedAt: cur.lastModified,
@@ -1901,13 +2065,16 @@ export function Eventos({ S }: { S: AppContextProps }) {
                       .slice(0, maxTeamSize)
                       .map((i) => S.users.find((u) => u.id === i))
                       .filter(Boolean) as HeziUser[];
-                    calledUsers.forEach((u) => {
-                      peladaStore.addPlayer(u.nome, {
-                        role: u.tipo === "aluno" ? "aluno" : "convencional",
-                        userId: String(u.id),
-                        position: u.pos,
+                    if (e.courtMasterEnabled) {
+                      peladaStore.setActiveEventId(e.id);
+                      calledUsers.forEach((u) => {
+                        peladaStore.addPlayer(u.nome, {
+                          role: u.tipo === "aluno" ? "aluno" : "convencional",
+                          userId: String(u.id),
+                          position: u.pos,
+                        });
                       });
-                    });
+                    }
                     const names = calledUsers.map((u) => u.nome);
                     S.setEvs(
                       S.evs.map((x) =>
@@ -1933,9 +2100,9 @@ export function Eventos({ S }: { S: AppContextProps }) {
                   S.setEvs(
                     S.evs.map((x) => (x.id === e.id ? { ...x, f: [] } : x)),
                   );
-                  if (e.tp === "Pelada") {
+                  if (e.courtMasterEnabled) {
+                    peladaStore.setActiveEventId(e.id);
                     peladaStore.resetNight();
-                  void fetch("/api/hezi/pelada/reset", { method: "POST" }).catch(() => {});
                   }
                   S.say("Fila limpa com sucesso!");
                 }}
@@ -1948,15 +2115,15 @@ export function Eventos({ S }: { S: AppContextProps }) {
                 onClick={() => {
                   if (
                     !window.confirm(
-                      `Encerrar o evento "${e.t}"? Todos os dados da pelada serão salvos no histórico e a fila/quadra será zerada para o próximo evento.`,
+                      `Encerrar o evento "${e.t}"? Todos os dados serão salvos no histórico e a fila/quadra será zerada para o próximo evento.`,
                     )
                   ) {
                     return;
                   }
-                  const peladaSnap = usePelada.getState();
+                  const evSnap = usePelada.getState().getEventPelada(e.id);
                   const participantSet = new Set<string>();
-                  if (e.tp === "Pelada") {
-                    Object.values(peladaSnap.players).forEach((p) => {
+                  if (e.courtMasterEnabled) {
+                    Object.values(evSnap.players).forEach((p) => {
                       if (p.name) participantSet.add(p.name);
                     });
                   }
@@ -1967,8 +2134,8 @@ export function Eventos({ S }: { S: AppContextProps }) {
                     }
                   });
                   const teamRanking =
-                    e.tp === "Pelada"
-                      ? Object.values(peladaSnap.teamStats || {})
+                    e.courtMasterEnabled
+                      ? Object.values(evSnap.teamStats || {})
                           .map((ts) => ({
                             teamName: (ts as any).name || (ts as any).teamName || "Time",
                             wins: ts.wins,
@@ -1986,11 +2153,11 @@ export function Eventos({ S }: { S: AppContextProps }) {
                     endedAt: new Date().toISOString(),
                     participants: Array.from(participantSet),
                     teamRanking,
-                    actionLog: e.tp === "Pelada" ? (peladaSnap.actionLog || []).map((a: any) => typeof a === "string" ? a : a.text || JSON.stringify(a)) : [],
+                    actionLog: e.courtMasterEnabled ? (evSnap.actionLog || []).map((a: any) => typeof a === "string" ? a : a.text || JSON.stringify(a)) : [],
                   });
-                  if (e.tp === "Pelada") {
+                  if (e.courtMasterEnabled) {
+                    peladaStore.setActiveEventId(e.id);
                     peladaStore.resetNight();
-                  void fetch("/api/hezi/pelada/reset", { method: "POST" }).catch(() => {});
                   }
                   S.setEvs(S.evs.filter((x) => x.id !== e.id));
                   S.say(`Evento "${e.t}" encerrado e salvo no histórico!`);
@@ -1999,7 +2166,7 @@ export function Eventos({ S }: { S: AppContextProps }) {
               >
                 🏁 Encerrar Evento e Salvar Histórico
               </button>
-              {e.tp === "Pelada" && (
+              {e.courtMasterEnabled && (
                 <button
                   type="button"
                   onClick={() =>
@@ -2008,14 +2175,22 @@ export function Eventos({ S }: { S: AppContextProps }) {
                   className="col-span-2 rounded-xl bg-[#111317] hover:bg-black text-white text-xs font-extrabold py-3 px-3 transition active:scale-95"
                 >
                   {openCourtEventId === e.id
-                    ? "▲ Fechar Court Master desta Pelada"
-                    : "🏟️ Abrir Court Master desta Pelada"}
+                    ? "▲ Fechar Court Master deste Evento"
+                    : "🏟️ Abrir Court Master deste Evento"}
                 </button>
               )}
             </div>
-            {e.tp === "Pelada" && openCourtEventId === e.id && (
-              <div className="pt-3 border-t border-[#EAEBEF]">
-                <CourtMasterOrganizer embedded />
+            {e.courtMasterEnabled && openCourtEventId === e.id && (
+              <div className="pt-3 border-t border-[#EAEBEF] space-y-2">
+                <div className="flex justify-end">
+                  <a
+                    href={`/pelada?eventId=${e.id}`}
+                    className="text-xs font-extrabold text-[#FF5400] hover:underline"
+                  >
+                    Abrir em tela cheia (/pelada?eventId={e.id}) →
+                  </a>
+                </div>
+                <CourtMasterOrganizer embedded eventId={e.id} />
               </div>
             )}
           </div>
@@ -2475,6 +2650,330 @@ export function BancoDados({ S }: { S: AppContextProps }) {
   );
 }
 
+function ParceirosPanel({ S }: { S: AppContextProps }) {
+  const [name, setName] = useState("");
+  const [city, setCity] = useState("");
+  const [tier, setTier] = useState<PartnerPackageTier>("events_only");
+  const [modules, setModules] = useState<PartnerModules>(
+    PARTNER_PACKAGE_PRESETS.events_only.modules,
+  );
+  const [managerSearch, setManagerSearch] = useState("");
+  const [editingPartnerId, setEditingPartnerId] = useState<string | null>(null);
+
+  const selectTier = (nextTier: PartnerPackageTier) => {
+    setTier(nextTier);
+    if (nextTier !== "custom") {
+      setModules({ ...PARTNER_PACKAGE_PRESETS[nextTier].modules });
+    }
+  };
+
+  const slugify = (val: string) =>
+    val
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+
+  return (
+    <div className="space-y-4">
+      <div className={C + " p-4 space-y-3"}>
+        <div>
+          <p className="font-extrabold text-sm text-[#111317]">
+            🏢 Cadastrar Novo Parceiro (Hub & Spoke)
+          </p>
+          <p className="text-xs text-[#6E7381]">
+            Configure o pacote modular do parceiro (3 presets ou personalizado com 4 interruptores).
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Nome do projeto / escola / prefeitura"
+            className="w-full bg-[#F4F5F7] rounded-xl px-4 py-3 text-sm outline-none"
+          />
+          <input
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+            placeholder="Cidade (ex: São Paulo)"
+            className="w-full bg-[#F4F5F7] rounded-xl px-4 py-3 text-sm outline-none"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-extrabold uppercase tracking-wider text-[#6E7381]">
+            Pacote Modular
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {(
+              [
+                ["events_only", PARTNER_PACKAGE_PRESETS.events_only.label],
+                ["project_pass", PARTNER_PACKAGE_PRESETS.project_pass.label],
+                ["official_center", PARTNER_PACKAGE_PRESETS.official_center.label],
+                ["custom", "4. Personalizado (Custom)"],
+              ] as [PartnerPackageTier, string][]
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => selectTier(k)}
+                className={
+                  "text-left rounded-xl px-3 py-2.5 border text-xs font-extrabold transition " +
+                  (tier === k
+                    ? "border-[#FF5400] bg-[#FFF4EE] text-[#FF5400]"
+                    : "border-[#EAEBEF] bg-[#F4F5F7] text-[#111317]")
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {(
+            [
+              ["events", "Eventos (HP) & Pelada"],
+              ["training", "Treinos & Chamada"],
+              ["heziPass", "Hezi Pass (GP)"],
+              ["ovr", "Avaliador OVR"],
+            ] as [keyof PartnerModules, string][]
+          ).map(([modKey, modLabel]) => (
+            <label
+              key={modKey}
+              className="flex items-center gap-2 bg-[#F4F5F7] rounded-xl px-3 py-2.5 text-xs font-bold text-[#111317] cursor-pointer"
+            >
+              <input
+                type="checkbox"
+                checked={modules[modKey]}
+                onChange={(e) => {
+                  setTier("custom");
+                  setModules({ ...modules, [modKey]: e.target.checked });
+                }}
+                className="w-4 h-4 accent-[#FF5400]"
+              />
+              <span className="leading-tight">{modLabel}</span>
+            </label>
+          ))}
+        </div>
+
+        <Btn
+          dis={!name.trim() || !city.trim()}
+          onClick={() => {
+            const newPartner: HeziPartner = {
+              id: `prt-${Date.now()}`,
+              name: name.trim(),
+              slug: slugify(name.trim()) || `parceiro-${Date.now()}`,
+              city: city.trim(),
+              packageTier: tier,
+              modules: { ...modules },
+              active: true,
+              createdAt: Date.now(),
+            };
+            S.addPartner(newPartner);
+            setName("");
+            setCity("");
+            selectTier("events_only");
+            S.say(`Parceiro "${newPartner.name}" criado com sucesso!`);
+          }}
+          c={OB}
+        >
+          <Plus className="w-4 h-4" />
+          Cadastrar Parceiro
+        </Btn>
+      </div>
+
+      {S.partners.length === 0 ? (
+        <div className={C + " p-6 text-center text-xs text-[#6E7381]"}>
+          Nenhum parceiro cadastrado ainda.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {S.partners.map((p) => {
+            const managers = S.users.filter((u) => u.managedPartnerId === p.id);
+            const linkedAthletes = S.users.filter((u) => u.basePartnerId === p.id);
+            const isEditing = editingPartnerId === p.id;
+            return (
+              <div key={p.id} className={C + " p-4 space-y-3"}>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="font-extrabold text-sm text-[#111317]">
+                        {p.name}
+                      </p>
+                      <Chip
+                        c={
+                          p.active
+                            ? "bg-[#ECFDF5] text-[#10B981]"
+                            : "bg-[#FEF2F2] text-[#EF4444]"
+                        }
+                      >
+                        {p.active ? "Ativo" : "Inativo"}
+                      </Chip>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F4F5F7] text-[#6E7381]">
+                        {p.packageTier === "custom"
+                          ? "Personalizado"
+                          : PARTNER_PACKAGE_PRESETS[p.packageTier].label}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#6E7381] mt-0.5">
+                      📍 {p.city} · slug: <code>{p.slug}</code> · {linkedAthletes.length} atletas · {managers.length} gestor(es)
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        S.updPartner(p.id, { active: !p.active })
+                      }
+                      className="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-[#F4F5F7] text-[#111317]"
+                    >
+                      {p.active ? "Pausar" : "Ativar"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingPartnerId(isEditing ? null : p.id)
+                      }
+                      className="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-[#FFF4EE] text-[#FF5400]"
+                    >
+                      {isEditing ? "Fechar" : "Configurar"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Excluir parceiro "${p.name}"? Os usuários vinculados perderão o vínculo.`,
+                          )
+                        ) {
+                          S.deletePartner(p.id);
+                          S.say(`Parceiro "${p.name}" removido.`);
+                        }
+                      }}
+                      className="text-xs font-bold px-2 py-1.5 rounded-lg text-[#EF4444] hover:bg-[#FEF2F2]"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {(
+                    [
+                      ["events", "Eventos"],
+                      ["training", "Treinos"],
+                      ["heziPass", "Hezi Pass"],
+                      ["ovr", "OVR"],
+                    ] as [keyof PartnerModules, string][]
+                  ).map(([mk, ml]) => (
+                    <label
+                      key={mk}
+                      className="flex items-center gap-2 bg-[#F4F5F7] rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-[#111317] cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={p.modules[mk]}
+                        onChange={(e) =>
+                          S.updPartner(p.id, {
+                            packageTier: "custom",
+                            modules: { ...p.modules, [mk]: e.target.checked },
+                          })
+                        }
+                        className="w-3.5 h-3.5 accent-[#FF5400]"
+                      />
+                      {ml}
+                    </label>
+                  ))}
+                </div>
+
+                {isEditing && (
+                  <div className="bg-[#FFF4EE] border border-[#FFD8C2] rounded-xl p-3 space-y-2.5">
+                    <p className="text-xs font-extrabold text-[#111317]">
+                      Vincular Gestor do Parceiro (acesso ao Painel do Parceiro)
+                    </p>
+                    {managers.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {managers.map((m) => (
+                          <span
+                            key={m.id}
+                            className="inline-flex items-center gap-1.5 bg-white border border-[#EAEBEF] rounded-lg px-2.5 py-1 text-xs font-bold text-[#111317]"
+                          >
+                            🏢 {m.nome}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                S.upd(m.id, { managedPartnerId: undefined });
+                                S.say(`${m.nome} removido como gestor de ${p.name}.`);
+                              }}
+                              className="text-[#EF4444] font-extrabold ml-1"
+                              title="Remover gestor"
+                            >
+                              ✕
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <input
+                      value={managerSearch}
+                      onChange={(e) => setManagerSearch(e.target.value)}
+                      placeholder="Buscar usuário pelo nome ou e-mail para vincular..."
+                      className="w-full bg-white rounded-xl px-3 py-2 text-xs outline-none border border-[#EAEBEF]"
+                    />
+                    {managerSearch.trim().length >= 2 && (
+                      <div className="max-h-40 overflow-y-auto space-y-1">
+                        {S.users
+                          .filter(
+                            (u) =>
+                              u.managedPartnerId !== p.id &&
+                              (u.nome
+                                .toLowerCase()
+                                .includes(managerSearch.trim().toLowerCase()) ||
+                                (u.email || "")
+                                  .toLowerCase()
+                                  .includes(managerSearch.trim().toLowerCase())),
+                          )
+                          .slice(0, 6)
+                          .map((u) => (
+                            <div
+                              key={u.id}
+                              className="flex items-center justify-between bg-white rounded-lg px-3 py-2 text-xs"
+                            >
+                              <span className="font-bold text-[#111317] truncate">
+                                {u.nome} ({u.email || u.username || `#${u.id}`})
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  S.upd(u.id, {
+                                    managedPartnerId: p.id,
+                                    basePartnerId: u.basePartnerId || p.id,
+                                  });
+                                  setManagerSearch("");
+                                  S.say(`${u.nome} vinculado como gestor de ${p.name}!`);
+                                }}
+                                className="shrink-0 rounded-lg bg-[#FF5400] text-white font-extrabold px-2.5 py-1"
+                              >
+                                + Vincular Gestor
+                              </button>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Staff({
   S,
   initialSubTab,
@@ -2487,53 +2986,172 @@ export function Staff({
   profileSubTab?: "perfil" | "pass";
 }) {
   const adm = S.role === "admin";
-  const pendingStaffCount = S.notifications.filter(
-    (n) => n.type === "queue_request" && n.status === "pending",
-  ).length;
+  const isPartner = S.role === "partner" && Boolean(S.currentPartner);
+  const activePartner = S.currentPartner;
 
-  const T: [StaffSubTabKey, string][] = [
-    ["ev", "Eventos"],
-    ["al", "Assinantes"],
-    ["us", "Usuários"],
-    ...(adm ? ([["db", "Banco SQL"]] as [StaffSubTabKey, string][]) : []),
-  ];
-  const [t, setT] = useState<StaffSubTabKey>(initialSubTab && initialSubTab !== "cm" ? initialSubTab : "ev");
+  const scopedS: AppContextProps = isPartner && activePartner
+    ? {
+        ...S,
+        users: S.users.filter((u) => u.basePartnerId === activePartner.id),
+        evs: S.evs.filter((e) => e.partnerId === activePartner.id),
+        notifications: S.notifications.filter((n) => {
+          if (!n.eventId) return true;
+          const ev = S.evs.find((x) => x.id === n.eventId);
+          return ev?.partnerId === activePartner.id;
+        }),
+      }
+    : S;
+
+  const defaultTab: StaffSubTabKey = isPartner
+    ? activePartner?.modules.events
+      ? "ev"
+      : activePartner?.modules.training
+        ? "al"
+        : activePartner?.modules.ovr
+          ? "av"
+          : "nf"
+    : "ev";
+
+  const [t, setT] = useState<StaffSubTabKey>(
+    initialSubTab && initialSubTab !== "cm" ? initialSubTab : defaultTab,
+  );
 
   useEffect(() => {
     if (initialSubTab) setT(initialSubTab);
   }, [initialSubTab]);
 
-  const handleSelect = (k: StaffSubTabKey) => {
-    setT(k);
-    onSubTabChange?.(k);
+  useEffect(() => {
+    if (isPartner && activePartner) {
+      void fetch("/api/hezi/partner/check", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ partnerId: activePartner.id }),
+      }).catch(() => {});
+    }
+  }, [isPartner, activePartner?.id]);
+
+  const cmEvents = scopedS.evs.filter((e) => Boolean(e.courtMasterEnabled));
+  const [selectedCmEventId, setSelectedCmEventId] = useState<number | null>(null);
+  const activeCmEvent =
+    cmEvents.find((e) => e.id === selectedCmEventId) || cmEvents[0] || null;
+
+  const partnerTabAllowed = (key: StaffSubTabKey): boolean => {
+    if (!isPartner || !activePartner) return true;
+    if (key === "ev") return activePartner.modules.events;
+    if (key === "al") return activePartner.modules.training;
+    if (key === "av") return activePartner.modules.ovr;
+    if (key === "cm") return activePartner.modules.events;
+    if (key === "nf" || key === "perfil") return true;
+    return false;
   };
 
   return (
     <div className="p-4 space-y-4">
-      {t === "nf" ? (
-        <NotificacoesStaff S={S} />
+      {isPartner && activePartner && (
+        <div className={C + " p-3.5 flex flex-wrap items-center justify-between gap-2 border-l-4 border-l-[#FF5400]"}>
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#FF5400]">
+              🏢 Painel do Parceiro · {activePartner.name}
+            </p>
+            <p className="text-[11px] text-[#6E7381]">
+              Módulos ativos:{" "}
+              {[
+                activePartner.modules.events && "Eventos",
+                activePartner.modules.training && "Treinos",
+                activePartner.modules.heziPass && "Hezi Pass",
+                activePartner.modules.ovr && "OVR",
+              ]
+                .filter(Boolean)
+                .join(" · ") || "Nenhum"}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {activePartner.modules.events && (
+              <button
+                type="button"
+                onClick={() => {
+                  setT("ev");
+                  onSubTabChange?.("ev");
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold ${t === "ev" ? "bg-[#FF5400] text-white" : "bg-[#F4F5F7] text-[#111317]"}`}
+              >
+                📅 Eventos
+              </button>
+            )}
+            {activePartner.modules.training && (
+              <button
+                type="button"
+                onClick={() => {
+                  setT("al");
+                  onSubTabChange?.("al");
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold ${t === "al" ? "bg-[#FF5400] text-white" : "bg-[#F4F5F7] text-[#111317]"}`}
+              >
+                ⚡ Alunos & Treinos
+              </button>
+            )}
+            {activePartner.modules.ovr && (
+              <button
+                type="button"
+                onClick={() => {
+                  setT("av");
+                  onSubTabChange?.("av");
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold ${t === "av" ? "bg-[#FF5400] text-white" : "bg-[#F4F5F7] text-[#111317]"}`}
+              >
+                📊 Avaliar OVR
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setT("nf");
+                onSubTabChange?.("nf");
+              }}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold ${t === "nf" ? "bg-[#FF5400] text-white" : "bg-[#F4F5F7] text-[#111317]"}`}
+            >
+              🔔 Notificações
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!partnerTabAllowed(t) ? (
+        <div className={C + " p-6 text-center space-y-2"}>
+          <Lock className="w-7 h-7 text-[#FF5400] mx-auto" />
+          <h3 className="font-extrabold text-base text-[#111317]">
+            Módulo não habilitado no seu pacote
+          </h3>
+          <p className="text-xs text-[#6E7381]">
+            Este recurso não está ativo para o parceiro {activePartner?.name}.
+          </p>
+        </div>
+      ) : t === "nf" ? (
+        <NotificacoesStaff S={scopedS} />
       ) : t === "av" ? (
-        <Avaliar S={S} />
+        <Avaliar S={scopedS} />
       ) : t === "al" ? (
-        <Assinantes S={S} />
-      ) : t === "us" ? (
+        <Assinantes S={scopedS} />
+      ) : t === "us" && !isPartner ? (
         <UsuariosGeral S={S} />
       ) : t === "ev" ? (
-        <Eventos S={S} />
+        <Eventos S={scopedS} />
+      ) : t === "pa" && adm ? (
+        <ParceirosPanel S={S} />
       ) : t === "db" && adm ? (
         <BancoDados S={S} />
       ) : t === "perfil" && S.me ? (
         <Painel S={S} initialSubTab={profileSubTab} />
-      ) : !S.evs.some((e) => e.tp === "Pelada") ? (
+      ) : !activeCmEvent ? (
         <div className={C + " p-6 text-center space-y-3"}>
           <div className="w-12 h-12 rounded-full bg-[#FFF4EE] text-[#FF5400] flex items-center justify-center mx-auto">
             <Lock className="w-6 h-6" />
           </div>
           <h3 className="font-extrabold text-base text-[#111317]">
-            Court Master Exclusivo para Pelada
+            Nenhum evento com Court Master ativo
           </h3>
           <p className="text-xs text-[#6E7381] max-w-sm mx-auto">
-            O organizador de quadra Court Master só é liberado quando existe um evento do tipo <b>Pelada</b> criado. Crie um evento de Pelada na aba <b>Eventos</b> para liberar o acesso.
+            O organizador de quadra Court Master é opcional por evento. Crie ou edite um evento na aba <b>Eventos</b> marcando <b>Ativar Court Master</b>.
           </p>
         </div>
       ) : (
@@ -2541,58 +3159,74 @@ export function Staff({
           <div className={C + " p-3 flex flex-wrap items-center justify-between gap-2"}>
             <div>
               <p className="font-extrabold text-sm text-[#111317]">
-                Court Master · Organizador de Pelada (3x3 / 5x5)
+                Court Master · {activeCmEvent.t}
               </p>
               <p className="text-xs text-[#6E7381]">
-                Sincronizado com a fila de celulares da Pelada Oficial
+                Instância isolada do evento #{activeCmEvent.id}
               </p>
             </div>
             <div className="flex items-center gap-2">
-              {adm && (
+              {cmEvents.length > 1 && (
+                <select
+                  value={activeCmEvent.id}
+                  onChange={(e) => setSelectedCmEventId(Number(e.target.value))}
+                  className="bg-[#F4F5F7] rounded-xl px-3 py-2 text-xs font-bold outline-none"
+                >
+                  {cmEvents.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.t}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {(adm || isPartner) && (
                 <button
                   type="button"
                   onClick={() => {
                     if (
                       !window.confirm(
-                        "Encerrar a pelada atual no Court Master, salvar no histórico e limpar todos os jogadores/fila?",
+                        `Encerrar "${activeCmEvent.t}" no Court Master, salvar no histórico e limpar jogadores/fila?`,
                       )
                     ) {
                       return;
                     }
-                    const peladaSnap = usePelada.getState();
-                    const activePelada = S.evs.find((ev: any) => ev.tp === "Pelada");
+                    const evSnap = usePelada.getState().getEventPelada(activeCmEvent.id);
                     const participantSet = new Set<string>();
-                    Object.values(peladaSnap.players).forEach((p) => {
+                    Object.values(evSnap.players).forEach((p) => {
                       if (p.name) participantSet.add(p.name);
                     });
-                    if (activePelada) {
-                      [...(activePelada.f || []), ...(activePelada.rewardedUids || [])].forEach((uid) => {
-                        const usr = S.users.find((u) => u.id === uid);
-                        if (usr) participantSet.add((usr.apelido && usr.apelido.trim()) || usr.nome);
-                      });
-                    }
-                    const teamRanking = Object.values(peladaSnap.teamStats || {})
-                      .map((ts) => ({ teamName: (ts as any).name || (ts as any).teamName || "Time", wins: ts.wins, games: ((ts as any).wins || 0) + ((ts as any).losses || 0) }))
+                    [...(activeCmEvent.f || []), ...(activeCmEvent.rewardedUids || [])].forEach((uid) => {
+                      const usr = S.users.find((u) => u.id === uid);
+                      if (usr) participantSet.add((usr.apelido && usr.apelido.trim()) || usr.nome);
+                    });
+                    const teamRanking = Object.values(evSnap.teamStats || {})
+                      .map((ts) => ({
+                        teamName: (ts as any).name || (ts as any).teamName || "Time",
+                        wins: ts.wins,
+                        games: ((ts as any).wins || 0) + ((ts as any).losses || 0),
+                      }))
                       .sort((a, b) => b.wins - a.wins);
                     if (participantSet.size > 0 || teamRanking.length > 0) {
                       useHeziPlatform.getState().addEventHistory({
                         id: `hist-cm-${Date.now()}`,
-                        eventId: activePelada?.id ?? Date.now(),
-                        title: activePelada?.t || "Pelada Court Master",
-                        tp: "Pelada",
-                        q: activePelada?.q || new Date().toLocaleDateString("pt-BR"),
-                        l: activePelada?.l || "Quadra",
+                        eventId: activeCmEvent.id,
+                        title: activeCmEvent.t,
+                        tp: activeCmEvent.tp,
+                        q: activeCmEvent.q,
+                        l: activeCmEvent.l,
                         endedAt: new Date().toISOString(),
                         participants: Array.from(participantSet),
                         teamRanking,
-                        actionLog: (peladaSnap.actionLog || []).map((a: any) => typeof a === "string" ? a : a.text || JSON.stringify(a)),
+                        actionLog: (evSnap.actionLog || []).map((a: any) =>
+                          typeof a === "string" ? a : a.text || JSON.stringify(a),
+                        ),
                       });
                     }
-                    peladaSnap.resetNight();
-                    if (activePelada) {
-                      S.setEvs(S.evs.filter((ev) => ev.id !== activePelada.id));
-                    }
-                    S.say("Pelada encerrada, salva no histórico e Court Master limpo!");
+                    const peladaStore = usePelada.getState();
+                    peladaStore.setActiveEventId(activeCmEvent.id);
+                    peladaStore.resetNight();
+                    S.setEvs(S.evs.filter((ev) => ev.id !== activeCmEvent.id));
+                    S.say("Evento encerrado, salvo no histórico e Court Master limpo!");
                   }}
                   className="rounded-xl bg-[#FF5400] hover:bg-[#E04800] text-white text-xs font-extrabold px-3 py-2 transition active:scale-95"
                 >
@@ -2602,7 +3236,7 @@ export function Staff({
               <Users className="w-5 h-5 text-[#FF5400]" />
             </div>
           </div>
-          <CourtMasterOrganizer embedded />
+          <CourtMasterOrganizer embedded eventId={activeCmEvent.id} />
         </div>
       )}
     </div>

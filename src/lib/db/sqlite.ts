@@ -12,6 +12,7 @@ import {
   type HeziUser,
   type HeziEventItem,
   type HeziNotification,
+  type HeziPartner,
   type CatKey,
   type NanoKey,
   type BadgeState,
@@ -54,6 +55,7 @@ function prepareCached(db: SqliteDatabase, sql: string): SqliteStatement {
 const memoryFallback = {
   users: structuredClone(U0) as HeziUser[],
   evs: structuredClone(E0) as HeziEventItem[],
+  partners: [] as HeziPartner[],
   notifications: [] as HeziNotification[],
   heziUpdatedAt: 0,
   pelada: null as Record<string, unknown> | null,
@@ -194,6 +196,12 @@ function getDb(): SqliteDatabase | null {
         payload_json TEXT NOT NULL,
         updated_at INTEGER NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS partners_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        payload_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
     `);
 
     // Safe schema migrations for existing databases
@@ -201,6 +209,9 @@ function getDb(): SqliteDatabase | null {
       "ALTER TABLE users ADD COLUMN profile_json TEXT;",
       "ALTER TABLE events ADD COLUMN rewarded_uids_json TEXT NOT NULL DEFAULT '[]';",
       "ALTER TABLE events ADD COLUMN ao_vivo_agora INTEGER NOT NULL DEFAULT 0;",
+      "ALTER TABLE events ADD COLUMN partner_id TEXT;",
+      "ALTER TABLE events ADD COLUMN city TEXT;",
+      "ALTER TABLE events ADD COLUMN court_master_enabled INTEGER NOT NULL DEFAULT 0;",
       "CREATE INDEX IF NOT EXISTS idx_users_tipo_st ON users(tipo, st);",
       "CREATE INDEX IF NOT EXISTS idx_users_hp_desc ON users(hp DESC);",
       "CREATE INDEX IF NOT EXISTS idx_users_updated_at ON users(updated_at DESC);",
@@ -386,8 +397,8 @@ function saveHeziToDbInternal(
     const insertEvent = prepareCached(
       db,
       `
-      INSERT INTO events (id, titulo, tipo, quando, local, regras, rewarded_uids_json, ao_vivo_agora, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO events (id, titulo, tipo, quando, local, regras, rewarded_uids_json, ao_vivo_agora, partner_id, city, court_master_enabled, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `,
     );
     const insertQueue = prepareCached(
@@ -426,6 +437,9 @@ function saveHeziToDbInternal(
         e.r,
         JSON.stringify(rewardedArr),
         e.aoVivoAgora ? 1 : 0,
+        e.partnerId ?? null,
+        e.city ?? null,
+        e.courtMasterEnabled ? 1 : 0,
         updatedAt,
       );
 
@@ -551,6 +565,9 @@ function readEventsFromDb(db: SqliteDatabase): HeziEventItem[] {
     regras: string;
     rewarded_uids_json?: string;
     ao_vivo_agora?: number;
+    partner_id?: string | null;
+    city?: string | null;
+    court_master_enabled?: number;
   }>;
 
   const qRows = prepareCached(
@@ -600,6 +617,9 @@ function readEventsFromDb(db: SqliteDatabase): HeziEventItem[] {
       f: qMap.get(eid) ?? [],
       rewardedUids: Array.from(set),
       aoVivoAgora: Boolean(e.ao_vivo_agora),
+      partnerId: e.partner_id ?? undefined,
+      city: e.city ?? undefined,
+      courtMasterEnabled: Boolean(e.court_master_enabled),
     };
   });
 }
@@ -614,6 +634,7 @@ export function loadFullSyncStateFromDb() {
         lastModified: memoryFallback.heziUpdatedAt,
         users: memoryFallback.users,
         evs: memoryFallback.evs,
+        partners: memoryFallback.partners,
         notifications: memoryFallback.notifications,
       },
       heziUpdatedAt: memoryFallback.heziUpdatedAt,
@@ -642,6 +663,19 @@ export function loadFullSyncStateFromDb() {
     }
   }
 
+  const partnersRow = prepareCached(
+    db,
+    "SELECT payload_json FROM partners_state WHERE id = 1",
+  ).get() as { payload_json: string } | undefined;
+  let partners: HeziPartner[] = [];
+  if (partnersRow?.payload_json) {
+    try {
+      partners = JSON.parse(partnersRow.payload_json) as HeziPartner[];
+    } catch {
+      partners = [];
+    }
+  }
+
   const peladaRow = prepareCached(
     db,
     "SELECT payload_json, updated_at FROM pelada_totem_state WHERE id = 1",
@@ -656,6 +690,7 @@ export function loadFullSyncStateFromDb() {
       lastModified: heziUpdatedAt,
       users,
       evs,
+      partners,
       notifications,
     },
     heziUpdatedAt,
@@ -666,6 +701,7 @@ export function saveHeziStateToDb(
   hezi: {
     users?: HeziUser[];
     evs?: HeziEventItem[];
+    partners?: HeziPartner[];
     notifications?: HeziNotification[];
     lastModified?: number;
   },
@@ -675,6 +711,7 @@ export function saveHeziStateToDb(
   if (!db) {
     if (hezi.users) memoryFallback.users = hezi.users;
     if (hezi.evs) memoryFallback.evs = hezi.evs;
+    if (hezi.partners) memoryFallback.partners = hezi.partners;
     if (hezi.notifications) memoryFallback.notifications = hezi.notifications;
     memoryFallback.heziUpdatedAt = updatedAt;
     return;
@@ -682,6 +719,18 @@ export function saveHeziStateToDb(
   const currentUsers = hezi.users ?? readUsersFromDb(db);
   const currentEvs = hezi.evs ?? readEventsFromDb(db);
   saveHeziToDbInternal(db, currentUsers, currentEvs, updatedAt, false);
+  if (hezi.partners) {
+    prepareCached(
+      db,
+      `
+      INSERT INTO partners_state (id, payload_json, updated_at)
+      VALUES (1, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        payload_json = excluded.payload_json,
+        updated_at = excluded.updated_at
+    `,
+    ).run(JSON.stringify(hezi.partners), updatedAt);
+  }
   if (hezi.notifications) {
     prepareCached(
       db,

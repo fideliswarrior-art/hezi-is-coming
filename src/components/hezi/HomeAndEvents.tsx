@@ -91,12 +91,6 @@ import { Av, SHIRT_FRONT_IMG, SHIRT_BACK_IMG } from "@/routes/index";
 export function Home({ S }: { S: AppContextProps }) {
   useTick(15000);
   const peladaStore = usePelada();
-  const totalWaitingPlayers = peladaStore.queue.reduce((acc, entry) => {
-    if (entry.kind === "player") return acc + 1;
-    const t = peladaStore.teams[entry.id];
-    return acc + (t ? t.memberIds.length : 0);
-  }, 0);
-
   const rollingEvents = S.evs.filter((ev) => isEventRollingNow(ev, new Date()));
 
   return (
@@ -134,10 +128,18 @@ export function Home({ S }: { S: AppContextProps }) {
           </div>
 
           {rollingEvents.map((ev) => {
-            const isPeladaEvent = ev.tp === "Pelada";
-            const queueCount = isPeladaEvent
-              ? Math.max(ev.f.length, totalWaitingPlayers)
+            const evPelada = peladaStore.getEventPelada(ev.id);
+            const evWaitingPlayers = evPelada.queue.reduce((acc, entry) => {
+              if (entry.kind === "player") return acc + 1;
+              const t = evPelada.teams[entry.id];
+              return acc + (t ? t.memberIds.length : 0);
+            }, 0);
+            const queueCount = ev.courtMasterEnabled
+              ? Math.max(ev.f.length, evWaitingPlayers)
               : ev.f.length;
+            const orgName = ev.partnerId
+              ? S.partners.find((p) => p.id === ev.partnerId)?.name || "Parceiro"
+              : "HEZI";
             return (
               <button
                 key={ev.id}
@@ -152,10 +154,15 @@ export function Home({ S }: { S: AppContextProps }) {
                 }
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#FF5400] flex items-center gap-1">
-                    <Radio className="w-3.5 h-3.5" />
-                    {ev.tp}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#FF5400] flex items-center gap-1">
+                      <Radio className="w-3.5 h-3.5" />
+                      {ev.tp}
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F4F5F7] text-[#6E7381]">
+                      {orgName}
+                    </span>
+                  </div>
                   <Chip c="bg-[#111317] text-white">{queueCount} {ev.tp === "Treino" ? "na lista" : "na fila"}</Chip>
                 </div>
 
@@ -264,47 +271,49 @@ export function Pelada({ S }: { S: AppContextProps }) {
   useTick();
 
   const { selectedEventId, setSelectedEventId } = S;
-  const [adminPreviewUserView, setAdminPreviewUserView] = useState(false);
-
-  const isOrganizer = S.role === "admin" || S.role === "professor";
-  const maxTeamSize = getMaxTeamSize(peladaStore.gameFormat);
+  const [courtMasterMode, setCourtMasterMode] = useState(false);
 
   const selectedEvent =
     selectedEventId !== null
       ? S.evs.find((e) => e.id === selectedEventId) || null
       : null;
 
-  if (isOrganizer && !adminPreviewUserView && !selectedEvent) {
+  const canOperateEventCourtMaster = Boolean(
+    selectedEvent &&
+      selectedEvent.courtMasterEnabled &&
+      (S.role === "admin" ||
+        S.role === "professor" ||
+        (S.role === "partner" &&
+          S.me?.managedPartnerId &&
+          selectedEvent.partnerId === S.me.managedPartnerId)),
+  );
+
+  if (selectedEvent && canOperateEventCourtMaster && courtMasterMode) {
+    const evPelada = peladaStore.getEventPelada(selectedEvent.id);
+    const maxTeamSize = getMaxTeamSize(evPelada.gameFormat);
     return (
       <div className="p-4 space-y-4">
         <div className={C + " p-3.5 flex items-center justify-between gap-2"}>
-          <div>
-            <p className="font-extrabold text-sm text-[#111317]">
-              {S.role === "admin" ? "🔑 Área do Administrador" : "🧑‍🏫 Área do Professor"} · Court Master ({peladaStore.gameFormat.toUpperCase()} · Máx {maxTeamSize}/time)
+          <div className="min-w-0">
+            <p className="font-extrabold text-sm text-[#111317] truncate">
+              Court Master · {selectedEvent.t} ({evPelada.gameFormat.toUpperCase()} · Máx {maxTeamSize}/time)
             </p>
             <p className="text-xs text-[#6E7381]">
-              Organize a pelada aqui. Os jogadores veem os eventos disponíveis e
-              a fila completa no celular.
+              Instância isolada do evento #{selectedEvent.id}.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => setAdminPreviewUserView(true)}
+            onClick={() => setCourtMasterMode(false)}
             className="shrink-0 rounded-xl bg-[#F4F5F7] border border-[#EAEBEF] px-3 py-2 text-xs font-extrabold text-[#111317]"
           >
-            👁️ Ver Eventos
+            ← Voltar ao Evento
           </button>
         </div>
-        <CourtMasterOrganizer embedded />
+        <CourtMasterOrganizer embedded eventId={selectedEvent.id} />
       </div>
     );
   }
-
-  const totalWaitingPlayers = peladaStore.queue.reduce((acc, entry) => {
-    if (entry.kind === "player") return acc + 1;
-    const t = peladaStore.teams[entry.id];
-    return acc + (t ? t.memberIds.length : 0);
-  }, 0);
 
   // 1) LISTA DE EVENTOS DISPONÍVEIS (quando nenhum evento foi clicado ainda)
   if (!selectedEvent) {
@@ -319,16 +328,6 @@ export function Pelada({ S }: { S: AppContextProps }) {
               Toque em um evento abaixo para ver os detalhes e entrar na fila
             </p>
           </div>
-          {isOrganizer && (
-            <button
-              type="button"
-              onClick={() => setAdminPreviewUserView(false)}
-              className="text-xs font-extrabold bg-[#111317] text-white px-3 py-2 rounded-xl flex items-center gap-1.5"
-            >
-              <Timer className="w-3.5 h-3.5 text-[#FF5400]" />
-              Court Master
-            </button>
-          )}
         </div>
 
         {S.evs.length === 0 ? (
@@ -343,25 +342,39 @@ export function Pelada({ S }: { S: AppContextProps }) {
         ) : (
           <div className="space-y-3">
             {S.evs.map((ev) => {
-              const isPeladaEvent = ev.tp === "Pelada";
-              const queueCount = isPeladaEvent
-                ? Math.max(ev.f.length, totalWaitingPlayers)
+              const evPelada = peladaStore.getEventPelada(ev.id);
+              const evWaitingPlayers = evPelada.queue.reduce((acc, entry) => {
+                if (entry.kind === "player") return acc + 1;
+                const t = evPelada.teams[entry.id];
+                return acc + (t ? t.memberIds.length : 0);
+              }, 0);
+              const queueCount = ev.courtMasterEnabled
+                ? Math.max(ev.f.length, evWaitingPlayers)
                 : ev.f.length;
               const rolling = isEventRollingNow(ev, new Date());
+              const orgName = ev.partnerId
+                ? S.partners.find((p) => p.id === ev.partnerId)?.name || "Parceiro"
+                : "HEZI";
               return (
                 <button
                   key={ev.id}
                   type="button"
-                  onClick={() => setSelectedEventId(ev.id)}
+                  onClick={() => {
+                    setCourtMasterMode(false);
+                    setSelectedEventId(ev.id);
+                  }}
                   className={
                     C +
                     " w-full p-4 text-left border-l-4 border-l-[#FF5400] hover:border-[#FF5400] transition active:scale-[0.99] space-y-2.5"
                   }
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-extrabold uppercase tracking-wider text-[#FF5400]">
                         {ev.tp}
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F4F5F7] text-[#6E7381]">
+                        {orgName}
                       </span>
                       {rolling && (
                         <Chip c="bg-[#EF4444] text-white">🔥 Está rolando</Chip>
@@ -400,30 +413,38 @@ export function Pelada({ S }: { S: AppContextProps }) {
     );
   }
 
-  // 2) PÁGINA INTERNA DO EVENTO SELECIONADO (ex: Pelada Oficial Hezi)
+  // 2) PÁGINA INTERNA DO EVENTO SELECIONADO
+  const evPelada = peladaStore.getEventPelada(selectedEvent.id);
+  const maxTeamSize = getMaxTeamSize(evPelada.gameFormat);
+  const totalWaitingPlayers = evPelada.queue.reduce((acc, entry) => {
+    if (entry.kind === "player") return acc + 1;
+    const t = evPelada.teams[entry.id];
+    return acc + (t ? t.memberIds.length : 0);
+  }, 0);
+
   const myCourtStatus = S.me
-    ? getPlayerPeladaStatus(peladaStore, {
+    ? getPlayerPeladaStatus(evPelada, {
         userId: String(S.me.id),
         name: S.me.nome,
       })
     : null;
 
-  const duration = currentDurationMs(peladaStore);
-  const elapsed = computeElapsed(peladaStore.court, Date.now());
+  const duration = currentDurationMs(evPelada);
+  const elapsed = computeElapsed(evPelada.court, Date.now());
   const remaining = Math.max(0, duration - elapsed);
-  const isRunning = Boolean(peladaStore.court.runningSince);
+  const isRunning = Boolean(evPelada.court.runningSince);
 
-  const teamA = peladaStore.court.teamAId
-    ? peladaStore.teams[peladaStore.court.teamAId]
+  const teamA = evPelada.court.teamAId
+    ? evPelada.teams[evPelada.court.teamAId]
     : null;
-  const teamB = peladaStore.court.teamBId
-    ? peladaStore.teams[peladaStore.court.teamBId]
+  const teamB = evPelada.court.teamBId
+    ? evPelada.teams[evPelada.court.teamBId]
     : null;
-  const champTeam = peladaStore.waitingChampion
-    ? peladaStore.teams[peladaStore.waitingChampion]
+  const champTeam = evPelada.waitingChampion
+    ? evPelada.teams[evPelada.waitingChampion]
     : null;
 
-  const isPeladaOfficial = selectedEvent.tp === "Pelada";
+  const isPeladaOfficial = Boolean(selectedEvent.courtMasterEnabled);
   const isInSimpleEventQueue = S.me
     ? selectedEvent.f.includes(S.me.id)
     : false;
@@ -456,7 +477,6 @@ export function Pelada({ S }: { S: AppContextProps }) {
   const canInviteOthers = amIInQueue && myQueueTeamCount < maxTeamSize;
 
   const myRewardPoints = getEventEntryPoints(S.me, 5);
-  const isSubscriber = isActiveSubscriber(S.me);
   const alreadyRewardedThisEvent = S.me
     ? (selectedEvent.rewardedUids || []).includes(S.me.id)
     : false;
@@ -466,23 +486,23 @@ export function Pelada({ S }: { S: AppContextProps }) {
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={() => setSelectedEventId(null)}
+          onClick={() => {
+            setCourtMasterMode(false);
+            setSelectedEventId(null);
+          }}
           className="text-xs font-extrabold text-[#6E7381] hover:text-[#111317] bg-white border border-[#EAEBEF] rounded-xl px-3 py-2 transition"
         >
           ← Voltar para Eventos
         </button>
 
-        {isOrganizer && (
+        {canOperateEventCourtMaster && (
           <button
             type="button"
-            onClick={() => {
-              setSelectedEventId(null);
-              setAdminPreviewUserView(false);
-            }}
+            onClick={() => setCourtMasterMode(true)}
             className="text-xs font-extrabold bg-[#111317] text-white px-3 py-2 rounded-xl flex items-center gap-1.5"
           >
             <Timer className="w-3.5 h-3.5 text-[#FF5400]" />
-            Voltar ao Court Master
+            Abrir Court Master
           </button>
         )}
       </div>
@@ -492,8 +512,10 @@ export function Pelada({ S }: { S: AppContextProps }) {
           {selectedEvent.t}
         </h2>
         <p className="text-xs text-[#6E7381]">
-          📅 {selectedEvent.q} · 📍 {selectedEvent.l} · Modalidade{" "}
-          {peladaStore.gameFormat.toUpperCase()} (Máx {maxTeamSize}/time)
+          📅 {selectedEvent.q} · 📍 {selectedEvent.l}
+          {isPeladaOfficial
+            ? ` · Modalidade ${evPelada.gameFormat.toUpperCase()} (Máx ${maxTeamSize}/time)`
+            : ""}
         </p>
       </div>
 
@@ -555,8 +577,8 @@ export function Pelada({ S }: { S: AppContextProps }) {
                 <p className="text-xs font-extrabold uppercase tracking-wider text-[#10B981]">
                   ✓ Seu Status na Pelada (
                   {alreadyRewardedThisEvent
-                    ? `HP deste evento creditado: +${myRewardPoints} HP`
-                    : `+${myRewardPoints} HP${isSubscriber ? " · 2x Assinante" : ""}`}
+                    ? `GP deste evento creditado: +${myRewardPoints} GP`
+                    : `+${myRewardPoints} GP`}
                   )
                 </p>
               </div>
@@ -608,7 +630,6 @@ export function Pelada({ S }: { S: AppContextProps }) {
                     nas notificações, você entrará na fila e ganhará{" "}
                     <strong className="text-[#FF5400]">
                       +{myRewardPoints} Grind Points (GP)
-                      {isSubscriber ? " (Dobro 2x Assinante)" : ""}
                     </strong>
                     !
                   </>
@@ -632,9 +653,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
                 <p className="text-[11px] text-center text-[#6E7381]">
                   {alreadyRewardedThisEvent
                     ? "ℹ️ Você já recebeu os Grind Points (GP) deste evento (liberados 1 vez por evento)."
-                    : isSubscriber
-                      ? "⚡ Bônus Assinante Ativo: você ganha +10 HP (2x) ao entrar neste evento!"
-                      : "🏀 Ganhe +5 HP ao ter sua entrada confirmada neste evento (1x por evento)."}
+                    : "🏀 Ganhe +5 GP ao ter sua entrada confirmada neste evento (1x por evento)."}
                 </p>
               )}
             </div>
@@ -644,8 +663,8 @@ export function Pelada({ S }: { S: AppContextProps }) {
             <p className="text-xs font-extrabold uppercase tracking-wider text-[#10B981]">
               ✓ Presença Confirmada na Fila (
               {alreadyRewardedThisEvent
-                ? `HP creditado: +${myRewardPoints} HP`
-                : `+${myRewardPoints} HP${isSubscriber ? " · 2x Assinante" : ""}`}
+                ? `GP creditado: +${myRewardPoints} GP`
+                : `+${myRewardPoints} GP`}
               )
             </p>
             <p className="text-sm font-extrabold text-[#111317]">
@@ -674,7 +693,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
               {alreadyRewardedThisEvent ? (
                 <>
                   Aguardando confirmação do Administrador/Professor para
-                  retornar à fila (HP deste evento já liberado anteriormente).
+                  retornar à fila (GP deste evento já liberado anteriormente).
                 </>
               ) : (
                 <>
@@ -682,7 +701,6 @@ export function Pelada({ S }: { S: AppContextProps }) {
                   na {selectedEvent.tp === "Treino" ? "lista" : "fila"} e receber{" "}
                   <strong className="text-[#FF5400]">
                     +{myRewardPoints} Grind Points (GP)
-                    {isSubscriber ? " (2x Assinante)" : ""}
                   </strong>
                   .
                 </>
@@ -706,9 +724,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
               <p className="text-[11px] text-center text-[#6E7381]">
                 {alreadyRewardedThisEvent
                   ? "ℹ️ Você já recebeu os Grind Points (GP) deste evento (liberados 1 vez por evento)."
-                  : isSubscriber
-                    ? "⚡ Bônus Assinante Ativo: você ganha +10 HP (2x) ao entrar neste evento!"
-                    : "🏀 Ganhe +5 HP ao ter sua entrada confirmada neste evento (1x por evento)."}
+                  : "🏀 Ganhe +5 GP ao ter sua entrada confirmada neste evento (1x por evento)."}
               </p>
             )}
           </div>
@@ -741,7 +757,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
                 <p className="text-xs font-extrabold uppercase text-[#FF5400] mb-1">
                   Lado A{" "}
                   {teamA
-                    ? `· ${peladaStore.teamNames[teamA.id] ?? `TIME ${teamA.number}`}`
+                    ? `· ${evPelada.teamNames[teamA.id] ?? `TIME ${teamA.number}`}`
                     : ""}
                 </p>
                 {!teamA ? (
@@ -749,7 +765,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
                 ) : (
                   <div className="space-y-1">
                     {teamA.memberIds.map((pid) => {
-                      const p = peladaStore.players[pid];
+                      const p = evPelada.players[pid];
                       if (!p) return null;
                       const isMe =
                         S.me &&
@@ -775,7 +791,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
                 <p className="text-xs font-extrabold uppercase text-[#111317] mb-1">
                   Lado B{" "}
                   {teamB
-                    ? `· ${peladaStore.teamNames[teamB.id] ?? `TIME ${teamB.number}`}`
+                    ? `· ${evPelada.teamNames[teamB.id] ?? `TIME ${teamB.number}`}`
                     : ""}
                 </p>
                 {!teamB ? (
@@ -783,7 +799,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
                 ) : (
                   <div className="space-y-1">
                     {teamB.memberIds.map((pid) => {
-                      const p = peladaStore.players[pid];
+                      const p = evPelada.players[pid];
                       if (!p) return null;
                       const isMe =
                         S.me &&
@@ -813,11 +829,11 @@ export function Pelada({ S }: { S: AppContextProps }) {
                     👑 CAMPEÃO AGUARDANDO PRÓXIMO JOGO
                   </p>
                   <p className="text-xs font-bold text-[#111317]">
-                    {peladaStore.teamNames[champTeam.id] ??
+                    {evPelada.teamNames[champTeam.id] ??
                       `TIME ${champTeam.number}`}
                     :{" "}
                     {champTeam.memberIds
-                      .map((pid) => peladaStore.players[pid]?.name)
+                      .map((pid) => evPelada.players[pid]?.name)
                       .filter(Boolean)
                       .join(", ")}
                   </p>
@@ -833,21 +849,21 @@ export function Pelada({ S }: { S: AppContextProps }) {
                 📋 FILA COMPLETA DE ESPERA
               </p>
               <span className="n text-xs font-bold text-[#FF5400]">
-                {peladaStore.queue.length} posições · {totalWaitingPlayers}{" "}
+                {evPelada.queue.length} posições · {totalWaitingPlayers}{" "}
                 jogadores
               </span>
             </div>
 
-            {peladaStore.queue.length === 0 ? (
+            {evPelada.queue.length === 0 ? (
               <p className="text-xs text-[#6E7381] py-3 text-center">
                 Nenhum jogador na {selectedEvent.tp === "Treino" ? "lista" : "fila de espera"} no momento. Toque em
                 &ldquo;Entrar na {selectedEvent.tp === "Treino" ? "lista" : "fila"}&rdquo; acima!
               </p>
             ) : (
               <div className="divide-y divide-[#EAEBEF]">
-                {peladaStore.queue.map((entry, idx) => {
+                {evPelada.queue.map((entry, idx) => {
                   if (entry.kind === "player") {
-                    const p = peladaStore.players[entry.id];
+                    const p = evPelada.players[entry.id];
                     if (!p) return null;
                     const isMe =
                       S.me &&
@@ -901,14 +917,14 @@ export function Pelada({ S }: { S: AppContextProps }) {
                     );
                   }
 
-                  const t = peladaStore.teams[entry.id];
+                  const t = evPelada.teams[entry.id];
                   if (!t) return null;
                   const teamLabel =
-                    peladaStore.teamNames[t.id] ?? `TIME ${t.number}`;
+                    evPelada.teamNames[t.id] ?? `TIME ${t.number}`;
                   const hasMe =
                     S.me &&
                     t.memberIds.some((pid) => {
-                      const pl = peladaStore.players[pid];
+                      const pl = evPelada.players[pid];
                       return (
                         pl &&
                         (pl.userId === String(S.me!.id) ||
@@ -942,7 +958,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
                       </div>
                       <div className="pl-10 flex flex-wrap gap-1.5">
                         {t.memberIds.map((pid) => {
-                          const pl = peladaStore.players[pid];
+                          const pl = evPelada.players[pid];
                           if (!pl) return null;
                           const isMe =
                             S.me &&

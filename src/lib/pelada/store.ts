@@ -55,7 +55,7 @@ export interface ActionLogEntry {
   msg: string;
 }
 
-export interface PeladaState {
+export interface PeladaInstanceData {
   players: Record<ID, Player>;
   teams: Record<ID, Team>;
   queue: QueueEntry[];
@@ -65,8 +65,26 @@ export interface PeladaState {
   adminPin: string; // "" = no pin set
   screenLocked: boolean;
   lastModified: number;
+  gameFormat: GameFormat;
+  matchMs: number;
+  suddenDeathMs: number;
+  championRuleEnabled: boolean;
+  winsToRotate: number;
+  autoReduceEnabled: boolean;
+  autoReduceThreshold: number;
+  autoReduceMs: number;
+  teamNames: Record<ID, string>;
+  teamStats: Record<ID, TeamStat>;
+  actionLog: ActionLogEntry[];
+}
 
-  // Settings
+export interface PeladaState extends PeladaInstanceData {
+  activeEventId: number;
+  peladasByEvent: Record<number, PeladaInstanceData>;
+  setActiveEventId: (eventId: number) => void;
+  getEventPelada: (eventId: number) => PeladaInstanceData;
+
+  // Settings (kept on PeladaState for direct access)
   gameFormat: GameFormat;
   matchMs: number;
   suddenDeathMs: number;
@@ -334,38 +352,124 @@ function placeOnCourt(state: PeladaState, side: "A" | "B", entry: QueueEntry) {
 // Initial default players so the queue is ready out of the box if empty
 // ============================================================================
 
+export function createEmptyPeladaInstance(): PeladaInstanceData {
+  return {
+    players: {},
+    teams: {},
+    queue: [],
+    waitingChampion: null,
+    court: {
+      teamAId: null,
+      teamBId: null,
+      elapsedMs: 0,
+      runningSince: null,
+      suddenDeathUsed: false,
+      inSuddenDeath: false,
+    },
+    nextTeamNumber: 1,
+    adminPin: "",
+    screenLocked: false,
+    lastModified: 0,
+    gameFormat: "3x3",
+    matchMs: MATCH_MS,
+    suddenDeathMs: SUDDEN_DEATH_MS,
+    championRuleEnabled: true,
+    winsToRotate: WINS_TO_ROTATE,
+    autoReduceEnabled: true,
+    autoReduceThreshold: 20,
+    autoReduceMs: 6 * 60 * 1000,
+    teamNames: {},
+    teamStats: {},
+    actionLog: [],
+  };
+}
+
+export function extractInstanceData(s: PeladaInstanceData): PeladaInstanceData {
+  return {
+    players: s.players ?? {},
+    teams: s.teams ?? {},
+    queue: s.queue ?? [],
+    waitingChampion: s.waitingChampion ?? null,
+    court: s.court ?? createEmptyPeladaInstance().court,
+    nextTeamNumber: s.nextTeamNumber ?? 1,
+    adminPin: s.adminPin ?? "",
+    screenLocked: Boolean(s.screenLocked),
+    lastModified: s.lastModified ?? 0,
+    gameFormat: s.gameFormat ?? "3x3",
+    matchMs: s.matchMs ?? MATCH_MS,
+    suddenDeathMs: s.suddenDeathMs ?? SUDDEN_DEATH_MS,
+    championRuleEnabled: s.championRuleEnabled ?? true,
+    winsToRotate: s.winsToRotate ?? WINS_TO_ROTATE,
+    autoReduceEnabled: s.autoReduceEnabled ?? true,
+    autoReduceThreshold: s.autoReduceThreshold ?? 20,
+    autoReduceMs: s.autoReduceMs ?? 6 * 60 * 1000,
+    teamNames: s.teamNames ?? {},
+    teamStats: s.teamStats ?? {},
+    actionLog: s.actionLog ?? [],
+  };
+}
+
 export const usePelada = create<PeladaState>()(
   persist(
-    (set, get) => ({
-      players: {},
-      teams: {},
-      queue: [],
-      waitingChampion: null,
-      court: {
-        teamAId: null,
-        teamBId: null,
-        elapsedMs: 0,
-        runningSince: null,
-        suddenDeathUsed: false,
-        inSuddenDeath: false,
-      },
-      nextTeamNumber: 1,
-      adminPin: "",
-      screenLocked: false,
-      lastModified: 0,
-      gameFormat: "3x3",
-      matchMs: MATCH_MS,
-      suddenDeathMs: SUDDEN_DEATH_MS,
-      championRuleEnabled: true,
-      winsToRotate: WINS_TO_ROTATE,
-      autoReduceEnabled: true,
-      autoReduceThreshold: 20,
-      autoReduceMs: 6 * 60 * 1000,
+    (rawSet, get) => {
+      const set: typeof rawSet = (updater, replace) => {
+        rawSet((s) => {
+          const next =
+            typeof updater === "function"
+              ? (updater as (state: PeladaState) => PeladaState)(s)
+              : (updater as PeladaState);
+          const eid = next.activeEventId ?? s.activeEventId ?? 0;
+          const prevMap = next.peladasByEvent ?? s.peladasByEvent ?? {};
+          const mergedLastModified = Math.max(
+            next.lastModified ?? 0,
+            ...Object.values(prevMap).map((inst) => inst.lastModified ?? 0),
+          );
+          const instData = extractInstanceData(next);
+          return {
+            ...next,
+            activeEventId: eid,
+            lastModified: mergedLastModified,
+            peladasByEvent: {
+              ...prevMap,
+              [eid]: instData,
+            },
+          };
+        }, replace as never);
+      };
 
-      teamNames: {},
-      teamStats: {},
-      actionLog: [],
-      selection: [],
+      return {
+        ...createEmptyPeladaInstance(),
+        activeEventId: 0,
+        peladasByEvent: {},
+        selection: [],
+
+        setActiveEventId: (eventId) =>
+          rawSet((s) => {
+            const targetId = Number.isFinite(eventId) ? eventId : 0;
+            if (s.activeEventId === targetId) return s;
+            const currentMap = { ...(s.peladasByEvent || {}) };
+            currentMap[s.activeEventId ?? 0] = extractInstanceData(s);
+            const targetInst = currentMap[targetId]
+              ? extractInstanceData(currentMap[targetId])
+              : createEmptyPeladaInstance();
+            return {
+              ...s,
+              ...targetInst,
+              activeEventId: targetId,
+              peladasByEvent: currentMap,
+              selection: [],
+            };
+          }),
+
+        getEventPelada: (eventId) => {
+          const s = get();
+          if ((s.activeEventId ?? 0) === eventId) {
+            return extractInstanceData(s);
+          }
+          return s.peladasByEvent?.[eventId]
+            ? extractInstanceData(s.peladasByEvent[eventId])
+            : createEmptyPeladaInstance();
+        },
 
       lockScreen: () =>
         set((s) => ({ ...s, screenLocked: true, selection: [], lastModified: Date.now() })),
@@ -1179,15 +1283,55 @@ export const usePelada = create<PeladaState>()(
         })),
 
       hydrateFromRemote: (remote) =>
-        set((s) => ({
-          ...s,
-          ...remote,
-          selection: s.selection.filter((id) => remote.players?.[id]),
-        })),
-    }),
+        rawSet((s) => {
+          const activeId = s.activeEventId ?? 0;
+          let nextMap: Record<number, PeladaInstanceData> = {
+            ...(s.peladasByEvent || {}),
+          };
+
+          if (remote.peladasByEvent && typeof remote.peladasByEvent === "object") {
+            for (const [k, v] of Object.entries(remote.peladasByEvent)) {
+              const numKey = Number(k);
+              if (v && typeof v === "object") {
+                nextMap[numKey] = extractInstanceData(v as PeladaInstanceData);
+              }
+            }
+          } else if (remote.players || remote.teams || remote.queue || remote.court) {
+            // Legacy flat payload fallback
+            nextMap[activeId] = extractInstanceData({
+              ...createEmptyPeladaInstance(),
+              ...(remote as Partial<PeladaInstanceData>),
+            });
+          }
+
+          const activeInst = nextMap[activeId]
+            ? extractInstanceData(nextMap[activeId])
+            : remote.players
+              ? extractInstanceData({
+                  ...createEmptyPeladaInstance(),
+                  ...(remote as Partial<PeladaInstanceData>),
+                })
+              : extractInstanceData(s);
+
+          return {
+            ...s,
+            ...activeInst,
+            activeEventId: activeId,
+            peladasByEvent: nextMap,
+            lastModified: Math.max(
+              remote.lastModified ?? 0,
+              activeInst.lastModified ?? 0,
+            ),
+            selection: s.selection.filter((id) => activeInst.players?.[id]),
+          };
+        }),
+    };
+  },
     {
       name: "pelada-store-v1",
       partialize: (s) => ({
+        activeEventId: s.activeEventId,
+        peladasByEvent: s.peladasByEvent,
         players: s.players,
         teams: s.teams,
         queue: s.queue,
@@ -1209,6 +1353,31 @@ export const usePelada = create<PeladaState>()(
         teamStats: s.teamStats,
         actionLog: s.actionLog,
       }),
+      merge: (persisted, current) => {
+        const p = (persisted as Partial<PeladaState>) || {};
+        const activeId = p.activeEventId ?? 0;
+        const map: Record<number, PeladaInstanceData> = {
+          ...(p.peladasByEvent || {}),
+        };
+        if (Object.keys(map).length === 0 && (p.players || p.queue || p.teams)) {
+          map[activeId] = extractInstanceData({
+            ...createEmptyPeladaInstance(),
+            ...p,
+          });
+        }
+        const activeInst = map[activeId]
+          ? extractInstanceData(map[activeId])
+          : extractInstanceData({
+              ...createEmptyPeladaInstance(),
+              ...p,
+            });
+        return {
+          ...current,
+          ...activeInst,
+          activeEventId: activeId,
+          peladasByEvent: map,
+        };
+      },
     },
   ),
 );

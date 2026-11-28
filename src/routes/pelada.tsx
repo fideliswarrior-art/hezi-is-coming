@@ -50,6 +50,7 @@ import {
   MATCH_MS,
 } from "@/lib/pelada/store";
 import { useRealtimeSync } from "@/lib/hezi/sync";
+import { useHeziPlatform, useHeziSession } from "@/lib/hezi/store";
 import {
   DndContext,
   PointerSensor,
@@ -131,7 +132,19 @@ function playBeep() {
 // ---------------------------------------------------------------------------
 // Embeddable Court Master Organizer (used in Admin panel AND standalone /pelada)
 // ---------------------------------------------------------------------------
-export function CourtMasterOrganizer({ embedded = false }: { embedded?: boolean }) {
+export function CourtMasterOrganizer({
+  embedded = false,
+  eventId,
+}: {
+  embedded?: boolean;
+  eventId?: number;
+}) {
+  const setActiveEventId = usePelada((s) => s.setActiveEventId);
+  useEffect(() => {
+    if (typeof eventId === "number" && Number.isFinite(eventId)) {
+      setActiveEventId(eventId);
+    }
+  }, [eventId, setActiveEventId]);
   const reorderQueue = usePelada((s) => s.reorderQueue);
   const movePlayerToTeam = usePelada((s) => s.movePlayerToTeam);
   const detachPlayerToQueue = usePelada((s) => s.detachPlayerToQueue);
@@ -233,16 +246,146 @@ export function CourtMasterOrganizer({ embedded = false }: { embedded?: boolean 
 // ---------------------------------------------------------------------------
 export function PeladaPage() {
   useRealtimeSync();
+  const evs = useHeziPlatform((s) => s.evs);
+  const partners = useHeziPlatform((s) => s.partners || []);
+  const users = useHeziPlatform((s) => s.users);
+  const { sid } = useHeziSession();
+  const [eventIdParam, setEventIdParam] = useState<number | null>(null);
 
   useEffect(() => {
     document.documentElement.classList.remove("dark");
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      const raw = sp.get("eventId");
+      if (raw && !Number.isNaN(Number(raw))) {
+        setEventIdParam(Number(raw));
+      } else {
+        setEventIdParam(null);
+      }
+    }
   }, []);
+
+  const me =
+    typeof sid === "number" ? users.find((u) => u.id === sid) || null : null;
+  const isGlobalStaff =
+    sid === "admin" || sid === "prof" || Boolean(me?.isModerator);
+
+  const cmEvents = evs.filter((e) => Boolean(e.courtMasterEnabled));
+  const selectedEvent =
+    eventIdParam !== null
+      ? evs.find((e) => e.id === eventIdParam && Boolean(e.courtMasterEnabled)) || null
+      : null;
+
+  const canOperateSelected = Boolean(
+    selectedEvent &&
+      (isGlobalStaff ||
+        (me?.managedPartnerId &&
+          selectedEvent.partnerId === me.managedPartnerId)),
+  );
 
   return (
     <div className="min-h-dvh bg-brand-bg text-brand-dark font-sans select-none pb-24 selection:bg-brand-orange selection:text-white">
       <Header />
       <main className="mx-auto max-w-4xl px-4 mt-6">
-        <CourtMasterOrganizer embedded={false} />
+        {!selectedEvent ? (
+          <div className="border border-brand-border bg-white rounded-2xl p-6 space-y-4 shadow-sm">
+            <div>
+              <span className="text-[11px] font-black uppercase tracking-widest text-brand-orange">
+                Court Master por Evento
+              </span>
+              <h2 className="font-bebas text-3xl text-brand-dark mt-1">
+                Selecione um evento com Court Master ativo
+              </h2>
+              <p className="text-xs text-slate-600 mt-1">
+                O Court Master agora funciona de forma isolada por evento. Escolha abaixo um evento habilitado para abrir sua quadra.
+              </p>
+            </div>
+            {cmEvents.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">
+                Nenhum evento está com o Court Master ativado no momento. Ative a opção &ldquo;Ativar Court Master&rdquo; ao criar ou editar um evento.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {cmEvents.map((ev) => {
+                  const orgName = ev.partnerId
+                    ? partners.find((p) => p.id === ev.partnerId)?.name || "Parceiro"
+                    : "HEZI Oficial";
+                  return (
+                    <a
+                      key={ev.id}
+                      href={`/pelada?eventId=${ev.id}`}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 hover:border-brand-orange transition bg-slate-50/50"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-brand-orange">
+                            {ev.tp}
+                          </span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
+                            {orgName}
+                          </span>
+                        </div>
+                        <p className="font-extrabold text-sm text-brand-dark truncate mt-0.5">
+                          {ev.t}
+                        </p>
+                        <p className="text-xs text-slate-500 truncate">
+                          📅 {ev.q} · 📍 {ev.l}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-xl bg-brand-orange text-white text-xs font-extrabold px-3.5 py-2">
+                        Abrir Quadra →
+                      </span>
+                    </a>
+                  );
+                })}
+              </div>
+            )}
+            <div className="pt-2">
+              <Link
+                to="/"
+                className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-600 hover:text-brand-dark"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Voltar para o Início
+              </Link>
+            </div>
+          </div>
+        ) : !canOperateSelected ? (
+          <div className="border border-brand-border bg-white rounded-2xl p-6 text-center space-y-3 shadow-sm">
+            <Lock className="w-8 h-8 text-brand-orange mx-auto" />
+            <h2 className="font-extrabold text-lg text-brand-dark">
+              Acesso restrito ao organizador
+            </h2>
+            <p className="text-xs text-slate-600 max-w-md mx-auto">
+              Apenas o organizador responsável pelo evento &ldquo;{selectedEvent.t}&rdquo; ou o Admin Master pode operar este Court Master.
+            </p>
+            <Link
+              to="/"
+              className="inline-flex items-center justify-center rounded-xl bg-brand-orange text-white text-xs font-extrabold px-4 py-2.5"
+            >
+              Voltar ao Início
+            </Link>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="border border-brand-border bg-white rounded-xl px-4 py-3 flex items-center justify-between gap-2 shadow-sm">
+              <div className="min-w-0">
+                <span className="text-[10px] font-black uppercase tracking-widest text-brand-orange">
+                  Evento Vinculado #{selectedEvent.id}
+                </span>
+                <h2 className="font-extrabold text-sm text-brand-dark truncate">
+                  {selectedEvent.t} · {selectedEvent.q}
+                </h2>
+              </div>
+              <Link
+                to="/"
+                className="shrink-0 text-xs font-extrabold text-slate-600 hover:text-brand-dark inline-flex items-center gap-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Voltar
+              </Link>
+            </div>
+            <CourtMasterOrganizer embedded={false} eventId={selectedEvent.id} />
+          </div>
+        )}
       </main>
     </div>
   );

@@ -20,6 +20,29 @@ import {
 } from "./lib/db/supabase";
 import { hashPassword, isPasswordHashed, verifyPassword } from "./lib/hezi/security";
 
+interface SessionTokenPayload {
+  sid: string | number;
+  role: string;
+  partnerId?: string;
+  exp: number;
+}
+
+function getSessionFromRequest(request: Request): SessionTokenPayload | null {
+  const cookieHeader = request.headers.get("cookie") || "";
+  const match = cookieHeader.match(/(?:^|;\s*)hezi_session=([^;]+)/);
+  if (!match || !match[1]) return null;
+  try {
+    const decoded = Buffer.from(match[1], "base64url").toString("utf8");
+    const parsed = JSON.parse(decoded) as SessionTokenPayload;
+    if (!parsed || typeof parsed.exp !== "number" || Date.now() > parsed.exp) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 function sanitizeSyncPayload(payload: any) {
   if (!payload || !payload.hezi || !Array.isArray(payload.hezi.users)) return payload;
   return {
@@ -337,12 +360,14 @@ export default {
         const body = (await request.json()) as {
           sid?: string | number;
           role?: string;
+          partnerId?: string;
           identifier?: string;
           senha?: string;
         };
 
         let resolvedSid = body.sid;
         let resolvedRole = body.role || "user";
+        let resolvedPartnerId = body.partnerId;
 
         if (body.identifier && body.senha) {
           const clean = body.identifier.trim().toLowerCase().replace(/^@+/, "");
@@ -365,21 +390,39 @@ export default {
             await upsertSingleUserInSupabase({ ...found, senha: hashed });
           }
           resolvedSid = found.id;
-          resolvedRole = found.isModerator ? "admin" : found.tipo;
+          resolvedPartnerId = found.managedPartnerId || undefined;
+          resolvedRole = found.isModerator
+            ? "admin"
+            : found.managedPartnerId
+              ? "partner"
+              : found.tipo;
         }
 
         const exp = Date.now() + 7 * 24 * 60 * 60 * 1000;
         const payload = Buffer.from(
-          JSON.stringify({ sid: resolvedSid, role: resolvedRole, exp }),
+          JSON.stringify({
+            sid: resolvedSid,
+            role: resolvedRole,
+            partnerId: resolvedPartnerId,
+            exp,
+          }),
         ).toString("base64url");
-        return new Response(JSON.stringify({ ok: true, userId: resolvedSid }), {
-          status: 200,
-          headers: {
-            "content-type": "application/json",
-            "cache-control": "no-store",
-            "set-cookie": `hezi_session=${payload}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 24 * 60 * 60}`,
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            userId: resolvedSid,
+            role: resolvedRole,
+            partnerId: resolvedPartnerId,
+          }),
+          {
+            status: 200,
+            headers: {
+              "content-type": "application/json",
+              "cache-control": "no-store",
+              "set-cookie": `hezi_session=${payload}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 24 * 60 * 60}`,
+            },
           },
-        });
+        );
       }
 
       if (url.pathname === "/api/hezi/auth/logout" && request.method === "POST") {
@@ -391,6 +434,83 @@ export default {
             "set-cookie": "hezi_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
           },
         });
+      }
+
+      if (url.pathname === "/api/hezi/partner/check" && request.method === "POST") {
+        const session = getSessionFromRequest(request);
+        if (!session) {
+          return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), {
+            status: 401,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        const body = (await request.json().catch(() => ({}))) as {
+          partnerId?: string;
+          module?: "events" | "training" | "heziPass" | "ovr";
+        };
+
+        if (session.role === "admin") {
+          return new Response(JSON.stringify({ ok: true, role: "admin" }), {
+            status: 200,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        if (session.role !== "partner" || !session.partnerId) {
+          return new Response(JSON.stringify({ ok: false, error: "forbidden" }), {
+            status: 403,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        if (body.partnerId && body.partnerId !== session.partnerId) {
+          return new Response(JSON.stringify({ ok: false, error: "partner_mismatch" }), {
+            status: 403,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        let current: any = null;
+        try {
+          current = await loadFullSyncStateFromSupabase();
+        } catch {
+          /* fallback */
+        }
+        if (!current || !current.hezi) {
+          current = loadFullSyncStateFromDb();
+        }
+        const partnersList: any[] = Array.isArray(current?.hezi?.partners)
+          ? current.hezi.partners
+          : [];
+        const partner = partnersList.find((p) => p.id === session.partnerId);
+
+        if (!partner || !partner.active) {
+          return new Response(JSON.stringify({ ok: false, error: "partner_inactive" }), {
+            status: 403,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        if (body.module && !partner.modules?.[body.module]) {
+          return new Response(JSON.stringify({ ok: false, error: "module_disabled" }), {
+            status: 403,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            role: "partner",
+            partnerId: partner.id,
+            modules: partner.modules,
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          },
+        );
       }
 
       // 6. Production Error Telemetry Endpoint (/api/hezi/telemetry/error)
