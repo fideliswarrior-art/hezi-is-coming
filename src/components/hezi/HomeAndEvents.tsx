@@ -157,6 +157,13 @@ export function Home({ S }: { S: AppContextProps }) {
                 key={ev.id}
                 type="button"
                 onClick={() => {
+                  const evPartner = ev.partnerId
+                    ? S.partners.find((p) => p.id === ev.partnerId)
+                    : undefined;
+                  if (ev.tp === "Campeonato" && evPartner?.slug) {
+                    window.location.href = `/parceiros/${evPartner.slug}`;
+                    return;
+                  }
                   S.setSelectedEventId(ev.id);
                   S.setTab("pelada");
                 }}

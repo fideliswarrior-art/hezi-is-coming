@@ -367,7 +367,7 @@ export function PartnerDashboardPage({
     setNewCircuitRules("");
   };
 
-  const handleCreateStage = (e: React.FormEvent) => {
+  const handleCreateStage = async (e: React.FormEvent) => {
     e.preventDefault();
     const cid = stageCircuitId || partnerCircuits[0]?.id;
     if (!cid) {
@@ -395,31 +395,40 @@ export function PartnerDashboardPage({
     if (res.subEvent) {
       setSelectedStageId(res.subEvent.id);
       const circuitObj = partnerCircuits.find((c) => c.id === cid);
-      const modLabel =
-        circuitObj?.modality === "1x1"
-          ? "1x1"
-          : circuitObj?.modality === "5x5"
-            ? "5x5"
-            : "3x3";
+      const mod = circuitObj?.modality || "3x3";
       const dateStr = stageStart
         ? new Date(stageStart).toLocaleDateString("pt-BR")
         : new Date().toLocaleDateString("pt-BR");
-      void fetch("/api/hezi/partner/events", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          action: "create",
-          event: {
-            t: `${circuitObj?.title ? `${circuitObj.title} · ` : ""}${res.subEvent.title}`,
-            tp: "Campeonato",
-            q: dateStr,
-            l: stageLocation || activePartner.address || "Quadra Parceira",
-            r: `Etapa oficial ${modLabel} · ${activePartner.name}`,
-            partnerId: activePartner.id,
-            partnerEventId: res.subEvent.id,
-          },
-        }),
-      }).catch(() => {});
+      try {
+        const evResp = await fetch("/api/hezi/partner/events", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            action: "create",
+            event: {
+              t: `${circuitObj?.title ? `${circuitObj.title} · ` : ""}${res.subEvent.title}`,
+              tp: "Campeonato",
+              q: dateStr,
+              l: stageLocation || activePartner.address || "Quadra Parceira",
+              r: `Etapa oficial ${mod} · ${activePartner.name}`,
+              partnerId: activePartner.id,
+              city: activePartner.city,
+              modality: mod,
+              category: stageCategory,
+              courtMasterEnabled: false,
+            },
+          }),
+        });
+        const evData = (await evResp.json().catch(() => ({}))) as {
+          ok?: boolean;
+          event?: { id?: number };
+        };
+        if (evResp.ok && evData.ok && typeof evData.event?.id === "number") {
+          updateSubEvent(res.subEvent.id, { heziEventId: evData.event.id });
+        }
+      } catch {
+        /* fallback local */
+      }
     }
   };
 
@@ -583,13 +592,130 @@ export function PartnerDashboardPage({
     setFeedback({ ok: true, msg: `Scout de ${reg.participant_name} salvo!` });
   };
 
-  const handleSendToHomologation = () => {
-    if (!activeStage) return;
-    updateSubEvent(activeStage.id, { status: "aguardando_homologacao" });
-    setFeedback({
-      ok: true,
-      msg: `Etapa "${activeStage.title}" enviada para Homologação Master HEZI!`,
+  const handleSendToHomologation = async () => {
+    if (!activeStage || !activePartner) return;
+    const circuitObj = partnerCircuits.find((c) => c.id === activeStage.circuit_id);
+    const mod = circuitObj?.modality || "3x3";
+    const participantsPayload = stageRegs.map((reg) => {
+      const checkedRosterIds = (reg.roster_checkins || [])
+        .filter((rc) => rc.checked_in)
+        .map((rc) => rc.user_id);
+      const allRosterIds = (reg.roster_checkins || []).map((rc) => rc.user_id);
+      const rosterUserIds =
+        checkedRosterIds.length > 0
+          ? checkedRosterIds
+          : allRosterIds.length > 0
+            ? allRosterIds
+            : reg.user_id
+              ? [reg.user_id]
+              : undefined;
+      const realWins = stageMatches.filter(
+        (m) =>
+          m.status === "finalizado" &&
+          m.result_type !== "wo" &&
+          m.winner_id === reg.id,
+      ).length;
+      return {
+        userId: reg.user_id ?? undefined,
+        rosterUserIds,
+        name: reg.participant_name,
+        whatsapp: reg.contact_whatsapp || undefined,
+        status: (reg.checked_in ? "played" : "wo") as "played" | "wo",
+        finalPlacement: reg.final_placement ?? undefined,
+        winsCount: realWins,
+      };
     });
+
+    let targetEventId = activeStage.heziEventId;
+    try {
+      if (!targetEventId) {
+        const createResp = await fetch("/api/hezi/partner/events", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            action: "create",
+            event: {
+              t: `${circuitObj?.title ? `${circuitObj.title} · ` : ""}${activeStage.title}`,
+              tp: "Campeonato",
+              q: activeStage.start_date
+                ? new Date(activeStage.start_date).toLocaleDateString("pt-BR")
+                : new Date().toLocaleDateString("pt-BR"),
+              l: activeStage.location || activePartner.address || "Quadra Parceira",
+              r: `Etapa oficial ${mod} · ${activePartner.name}`,
+              partnerId: activePartner.id,
+              city: activePartner.city,
+              modality: mod,
+              category: activeStage.category,
+              courtMasterEnabled: false,
+              participants: participantsPayload,
+            },
+          }),
+        });
+        const createData = (await createResp.json().catch(() => ({}))) as {
+          ok?: boolean;
+          event?: { id?: number };
+        };
+        if (createResp.ok && createData.ok && typeof createData.event?.id === "number") {
+          targetEventId = createData.event.id;
+          updateSubEvent(activeStage.id, { heziEventId: targetEventId });
+        }
+      } else {
+        await fetch("/api/hezi/partner/events", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            action: "update",
+            event: {
+              id: targetEventId,
+              modality: mod,
+              category: activeStage.category,
+              participants: participantsPayload,
+            },
+          }),
+        });
+      }
+
+      updateSubEvent(activeStage.id, { status: "aguardando_homologacao" });
+
+      if (isAdmin && targetEventId) {
+        const homResp = await fetch("/api/hezi/events/homologate", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ eventId: targetEventId }),
+        });
+        const homData = (await homResp.json().catch(() => ({}))) as {
+          ok?: boolean;
+          auditStatus?: string;
+          error?: string;
+        };
+        if (homResp.ok && homData.ok) {
+          if (homData.auditStatus === "pending_audit") {
+            setFeedback({
+              ok: true,
+              msg: `Etapa "${activeStage.title}" encerrada e enviada para auditoria da HEZI (≥ 80% de alunos do mesmo projeto) antes de creditar HP no Ranking Oficial.`,
+            });
+            return;
+          }
+          updateSubEvent(activeStage.id, { status: "homologada" });
+          setFeedback({
+            ok: true,
+            msg: `Etapa "${activeStage.title}" homologada e HP creditado no Ranking Oficial!`,
+          });
+          return;
+        }
+      }
+
+      setFeedback({
+        ok: true,
+        msg: `Etapa "${activeStage.title}" encerrada, participantes sincronizados e enviada para homologação/auditoria da HEZI!`,
+      });
+    } catch {
+      updateSubEvent(activeStage.id, { status: "aguardando_homologacao" });
+      setFeedback({
+        ok: true,
+        msg: `Etapa "${activeStage.title}" salva localmente como aguardando homologação.`,
+      });
+    }
   };
 
   return (

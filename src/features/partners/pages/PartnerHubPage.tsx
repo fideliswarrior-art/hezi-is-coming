@@ -83,7 +83,95 @@ export function PartnerHubPage({ slug }: { slug: string }) {
     null,
   );
 
+  const heziEvents = useHeziPlatform((s) => s.evs);
+  const directHeziPartner = !circuit
+    ? heziPartners.find((p) => p.slug === slug && p.active)
+    : undefined;
+  const partnerHeziEvents = directHeziPartner
+    ? heziEvents.filter((ev) => ev.partnerId === directHeziPartner.id)
+    : [];
+
   if (!circuit || !partner) {
+    if (directHeziPartner) {
+      return (
+        <div className="min-h-dvh bg-[#F8F9FA] p-4 sm:p-6">
+          <div className="max-w-3xl mx-auto space-y-4">
+            <div className="bg-white border border-[#EAEBEF] rounded-2xl p-5 flex items-center justify-between gap-3">
+              <div>
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#FFF4EE] text-[#FF5400] text-[10px] font-black uppercase">
+                  {directHeziPartner.modules?.training ? "Centro Oficial HEZI" : "Parceiro HEZI"}
+                </span>
+                <h1 className="font-extrabold text-xl text-[#111317] mt-1">
+                  {directHeziPartner.name}
+                </h1>
+                <p className="text-xs text-[#6E7381]">
+                  {directHeziPartner.city}
+                  {directHeziPartner.neighborhood ? ` · ${directHeziPartner.neighborhood}` : ""}
+                </p>
+              </div>
+              <Link
+                to="/"
+                className="rounded-xl bg-[#111317] text-white font-extrabold text-xs px-3.5 py-2"
+              >
+                ← Home
+              </Link>
+            </div>
+
+            {partnerHeziEvents.length === 0 ? (
+              <div className="bg-white border border-[#EAEBEF] rounded-2xl p-6 text-center text-sm text-[#6E7381]">
+                Nenhum evento ou etapa publicada por este parceiro no momento.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {partnerHeziEvents.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-extrabold uppercase text-[#FF5400]">
+                        {ev.tp} {ev.modality ? `· ${ev.modality}` : ""}
+                      </span>
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#F4F5F7] text-[#6E7381]">
+                        {ev.auditStatus === "approved"
+                          ? "Homologado"
+                          : ev.auditStatus === "pending_audit"
+                            ? "Em Auditoria"
+                            : "Aberto"}
+                      </span>
+                    </div>
+                    <h2 className="font-extrabold text-base text-[#111317]">{ev.t}</h2>
+                    <p className="text-xs text-[#6E7381]">
+                      {ev.q} · {ev.l}
+                    </p>
+                    {ev.r && <p className="text-xs text-[#111317]">{ev.r}</p>}
+                    {Array.isArray(ev.participants) && ev.participants.length > 0 && (
+                      <div className="pt-2 border-t border-[#EAEBEF] space-y-1">
+                        <p className="text-[11px] font-extrabold uppercase text-[#6E7381]">
+                          Participantes / Colocações ({ev.participants.length})
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {ev.participants.map((pt, i) => (
+                            <span
+                              key={`${ev.id}-pt-${i}`}
+                              className="text-xs font-bold bg-[#F4F5F7] px-2.5 py-1 rounded-lg text-[#111317]"
+                            >
+                              {pt.finalPlacement ? `${pt.finalPlacement}º · ` : ""}
+                              {pt.name}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="min-h-dvh bg-[#F8F9FA] p-6 flex flex-col items-center justify-center text-center space-y-3">
         <p className="font-extrabold text-lg text-[#111317]">

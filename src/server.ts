@@ -1565,6 +1565,7 @@ export default {
 
         const nowTs = Date.now();
         let nextEvs = [...evsList];
+        let affectedEvent: HeziEventItem | undefined;
 
         if (body.action === "create" || body.action === "update" || body.action === "delete") {
           if (!isGlobalStaff && !(isPartner && partnerObj?.active && partnerObj?.modules?.events)) {
@@ -1624,6 +1625,7 @@ export default {
                 ? body.event.participants
                 : undefined,
             };
+            affectedEvent = newEv;
             nextEvs.push(newEv);
           } else if (body.action === "update" && body.event?.id) {
             const existing = evsList.find((e) => e.id === body.event!.id);
@@ -1715,7 +1717,7 @@ export default {
         await saveHeziToSupabase(nextHezi, nowTs);
 
         return new Response(
-          JSON.stringify({ ok: true, evs: nextEvs, updatedAt: nowTs }),
+          JSON.stringify({ ok: true, event: affectedEvent, evs: nextEvs, updatedAt: nowTs }),
           {
             status: 200,
             headers: { "content-type": "application/json", "cache-control": "no-store" },

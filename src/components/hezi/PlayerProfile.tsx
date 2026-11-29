@@ -1129,6 +1129,7 @@ export function Painel({
   const partnerList = usePartnerStore((s) => s.partners);
   const [editOpen, setEditOpen] = useState(false);
   const [subTab, setSubTab] = useState<"perfil" | "pass">(initialSubTab);
+  const [histSeasonFilter, setHistSeasonFilter] = useState<"current" | "all">("current");
   const globalPassConfig = useHeziPlatform((s) => s.globalPassConfig);
   const linkedPassPartner = u?.basePartnerId
     ? S.partners.find((p) => p.id === u.basePartnerId && p.active && p.modules?.heziPass)
@@ -1274,17 +1275,33 @@ export function Painel({
           const histSeasonId = activePassPartner
             ? activePassPartner.gpConfig?.seasonId || "2026-T1"
             : globalPassConfig?.seasonId || "2026-T1";
-          const filteredHistory = (u.gpHistory || []).filter(
-            (h) =>
-              (h.partnerId || "hezi") === histWalletId &&
-              (h.seasonId || "2026-T1") === histSeasonId,
+          const walletHistory = (u.gpHistory || []).filter(
+            (h) => (h.partnerId || "hezi") === histWalletId,
           );
-          if (filteredHistory.length === 0) return null;
+          const filteredHistory =
+            histSeasonFilter === "all"
+              ? walletHistory
+              : walletHistory.filter(
+                  (h) => (h.seasonId || "2026-T1") === histSeasonId,
+                );
+          if (walletHistory.length === 0) return null;
           return (
             <div className={C + " p-3.5 space-y-2"}>
-              <p className="text-xs font-extrabold text-[#111317] uppercase">
-                Histórico de Grind Points ({filteredHistory.length})
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-extrabold text-[#111317] uppercase">
+                  Histórico de Grind Points ({filteredHistory.length})
+                </p>
+                <select
+                  value={histSeasonFilter}
+                  onChange={(e) =>
+                    setHistSeasonFilter(e.target.value as "current" | "all")
+                  }
+                  className="bg-[#F4F5F7] border border-[#EAEBEF] rounded-lg px-2 py-1 text-[11px] font-bold text-[#111317] outline-none"
+                >
+                  <option value="current">Temporada {histSeasonId}</option>
+                  <option value="all">Todas as temporadas</option>
+                </select>
+              </div>
               <div className="space-y-1.5 max-h-60 overflow-y-auto">
                 {filteredHistory.map((h) => (
                   <div

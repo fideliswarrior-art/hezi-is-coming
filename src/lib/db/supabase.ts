@@ -452,11 +452,21 @@ export async function upsertSingleUserInSupabase(
   const existingUsers: HeziUser[] = Array.isArray(state?.hezi?.users)
     ? state.hezi.users
     : [];
-  const idx = existingUsers.findIndex((u) => u.id === user.id);
-  const nextUsers =
-    idx >= 0
-      ? existingUsers.map((u) => (u.id === user.id ? user : u))
-      : [...existingUsers, user];
+  const prev = existingUsers.find((u) => u.id === user.id);
+  const cleanOpt = (v: unknown) =>
+    typeof v === "string" && v.trim().length > 0 ? v.trim() : undefined;
+  const normalizedUser: HeziUser =
+    !prev || allowAdminBasePartnerOverride
+      ? {
+          ...user,
+          basePartnerId: cleanOpt(user.basePartnerId),
+          base_partner_id: cleanOpt(user.base_partner_id),
+          managedPartnerId: cleanOpt(user.managedPartnerId),
+        }
+      : user;
+  const nextUsers = prev
+    ? existingUsers.map((u) => (u.id === normalizedUser.id ? normalizedUser : u))
+    : [...existingUsers, normalizedUser];
   const ts = Date.now();
   return saveHeziToSupabase(
     {

@@ -131,6 +131,7 @@ export interface PartnerSubEvent {
   homologated_at: string | null;
   homologated_by: number | null;
   created_at: string;
+  heziEventId?: number;
 }
 
 export interface RosterCheckinItem {
