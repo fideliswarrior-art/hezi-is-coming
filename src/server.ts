@@ -527,10 +527,54 @@ export default {
           });
         }
 
+        const rawIncomingSenha =
+          typeof user.senha === "string" && user.senha.trim().length > 0
+            ? user.senha.trim()
+            : undefined;
+        const resolvedSenha = rawIncomingSenha
+          ? isPasswordHashed(rawIncomingSenha)
+            ? rawIncomingSenha
+            : await hashPassword(rawIncomingSenha)
+          : existingUser?.senha;
+
+        // Append-only merge de claimedRewards, gpHistory e gpByPartner mesmo para Admin
+        const mergedClaimedRewards = (() => {
+          const map = new Map<string, any>();
+          for (const item of Array.isArray(user.claimedRewards) ? user.claimedRewards : []) {
+            if (item?.id) map.set(item.id, item);
+          }
+          for (const item of existingUser?.claimedRewards || []) {
+            if (item?.id && !map.has(item.id)) map.set(item.id, item);
+          }
+          return Array.from(map.values());
+        })();
+        const mergedGpHistory = (() => {
+          const map = new Map<string, any>();
+          for (const item of Array.isArray(user.gpHistory) ? user.gpHistory : []) {
+            if (item?.id) map.set(item.id, item);
+          }
+          for (const item of existingUser?.gpHistory || []) {
+            if (item?.id && !map.has(item.id)) map.set(item.id, item);
+          }
+          return Array.from(map.values());
+        })();
+        const mergedGpByPartner = (() => {
+          const out: Record<string, number> = {
+            ...(existingUser?.gpByPartner || {}),
+          };
+          if (user.gpByPartner && typeof user.gpByPartner === "object") {
+            for (const [k, val] of Object.entries(user.gpByPartner as Record<string, number>)) {
+              out[k] = Math.max(out[k] ?? 0, typeof val === "number" ? val : 0);
+            }
+          }
+          return out;
+        })();
+
         const safeUserPayload = !isAdmin
           ? existingUser
             ? {
                 ...user,
+                senha: resolvedSenha,
                 isModerator: existingUser.isModerator,
                 managedPartnerId: existingUser.managedPartnerId,
                 basePartnerId: existingUser.basePartnerId,
@@ -548,9 +592,11 @@ export default {
                 gp: existingUser.gp,
                 gpByPartner: existingUser.gpByPartner,
                 gpHistory: existingUser.gpHistory,
+                claimedRewards: existingUser.claimedRewards,
               }
             : {
                 ...user,
+                senha: resolvedSenha,
                 isModerator: false,
                 managedPartnerId: undefined,
                 basePartnerId: undefined,
@@ -559,7 +605,22 @@ export default {
                 st: user.tipo === "aluno" ? "pendente" : user.st,
                 hp: 0,
               }
-          : user;
+          : existingUser
+            ? {
+                ...user,
+                senha: resolvedSenha,
+                claimedRewards:
+                  mergedClaimedRewards.length > 0 ? mergedClaimedRewards : user.claimedRewards,
+                gpHistory: mergedGpHistory.length > 0 ? mergedGpHistory : user.gpHistory,
+                gpByPartner:
+                  Object.keys(mergedGpByPartner).length > 0
+                    ? mergedGpByPartner
+                    : user.gpByPartner,
+              }
+            : {
+                ...user,
+                senha: resolvedSenha,
+              };
 
         const normWpp = normalizeWhatsapp11(safeUserPayload.wpp);
         if (normWpp.length >= 10) {
@@ -612,7 +673,8 @@ export default {
               saveHeziStateToDb(nextHezi, nowTs);
               await saveHeziToSupabase(nextHezi, nowTs);
               await upsertSingleUserInSupabase(mergedUser, isAdmin);
-              return new Response(JSON.stringify({ ok: true, user: mergedUser }), {
+              const { senha: _omit, ...publicMergedUser } = mergedUser as any;
+              return new Response(JSON.stringify({ ok: true, user: publicMergedUser }), {
                 status: 200,
                 headers: { "content-type": "application/json", "cache-control": "no-store" },
               });
@@ -620,8 +682,24 @@ export default {
           }
         }
 
+        const nowTs = Date.now();
+        const nextUsers = existingUser
+          ? usersList.map((x) => (x.id === safeUserPayload.id ? safeUserPayload : x))
+          : [...usersList, safeUserPayload];
+        if (current?.hezi) {
+          saveHeziStateToDb(
+            {
+              ...current.hezi,
+              users: nextUsers,
+              lastModified: nowTs,
+              _allowAdminBasePartnerOverride: isAdmin,
+            } as any,
+            nowTs,
+          );
+        }
         const ok = await upsertSingleUserInSupabase(safeUserPayload, isAdmin);
-        return new Response(JSON.stringify({ ok, user: safeUserPayload }), {
+        const { senha: _omit, ...publicUser } = safeUserPayload as any;
+        return new Response(JSON.stringify({ ok, user: publicUser }), {
           status: ok ? 200 : 400,
           headers: { "content-type": "application/json", "cache-control": "no-store" },
         });

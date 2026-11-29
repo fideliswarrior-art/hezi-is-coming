@@ -1313,7 +1313,7 @@ export function Painel({
     .filter(Boolean);
 
   // Área do Usuário Comum OU Ex-Assinante (cujos dados de assinante continuam salvos no banco, mas exibe perfil comum)
-  if (u.tipo === "jogador" || (u.tipo === "aluno" && u.st === "ex_aluno")) {
+  if (!isActiveMember(u) && (u.tipo === "jogador" || (u.tipo === "aluno" && u.st === "ex_aluno"))) {
     return (
       <div className="p-4 space-y-4">
         {u.emailVerified === false && (
@@ -1472,7 +1472,15 @@ export function Painel({
 
   // Assinante Hezi Skills (Assinante Regular ou com Mensalidade Pendente — sem bloqueio de acesso!)
   const sub = u.sub || baseSub;
-  const isPaymentPending = !isActiveMember(u) && (u.st === "pendente" || u.st === "inativo");
+  const isEnrollmentPending = !isActiveMember(u) && u.enrollment_status === "pendente";
+  const isPaymentPending =
+    !isActiveMember(u) &&
+    (u.st === "pendente" || u.st === "inativo" || isEnrollmentPending);
+  const linkedPartnerId = u.basePartnerId || u.base_partner_id;
+  const linkedPartner = linkedPartnerId
+    ? S.partners.find((p) => p.id === linkedPartnerId)
+    : undefined;
+  const partnerWhatsappDigits = (linkedPartner?.whatsappContact || "").replace(/\D/g, "");
 
   return (
     <div className="p-4 space-y-4">
@@ -1506,9 +1514,27 @@ export function Painel({
             <p className="text-xs text-[#6E7381] mb-1.5 truncate">
               {u.username ? `@${u.username} · ` : ""}Turma Terça 16:30
             </p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1.5 items-center">
               {isPaymentPending ? (
-                <Chip c={RED}> Mensalidade Pendente</Chip>
+                <>
+                  <Chip c={RED}>
+                    {isEnrollmentPending ? " Matrícula Pendente" : " Mensalidade Pendente"}
+                  </Chip>
+                  {isEnrollmentPending && partnerWhatsappDigits.length >= 10 && (
+                    <a
+                      href={`https://wa.me/${
+                        partnerWhatsappDigits.startsWith("55")
+                          ? partnerWhatsappDigits
+                          : `55${partnerWhatsappDigits}`
+                      }`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] font-extrabold text-[#FF5400] underline"
+                    >
+                      Falar com o Projeto
+                    </a>
+                  )}
+                </>
               ) : (
                 <Chip c={GRN}> Matrícula Regular</Chip>
               )}

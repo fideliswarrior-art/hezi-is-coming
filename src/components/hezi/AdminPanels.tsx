@@ -269,6 +269,15 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
           return;
         }
         S.upd(u.id, data.user);
+        if (
+          data.user.r &&
+          Object.values(data.user.r).every(
+            (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 20,
+          )
+        ) {
+          setR({ ...data.user.r });
+        }
+        setTouchedR({});
         S.say(
           `Avaliação salva! ${u.nome}: OVR ${data.prevOvr ?? prevOvr} → ${data.nextOvr ?? nextOvr}`,
         );
@@ -316,6 +325,7 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
       evalDraft: undefined,
     });
     S.say(`Avaliação salva! ${u.nome}: OVR ${prevOvr} → ${nextOvr}`);
+    setTouchedR({});
     setNt("");
   };
 

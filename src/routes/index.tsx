@@ -74,6 +74,7 @@ import {
   type HeziUser,
   type HeziEventItem,
   type HeziNotification,
+  isActiveMember,
 } from "@/lib/hezi/store";
 import {
   usePelada,
@@ -512,8 +513,19 @@ function HeziSuperApp() {
       setCad(true);
       return;
     }
-    if (targetEv?.tp === "Treino" && me.tipo !== "aluno") {
-      return say("Treino exclusivo para assinantes Hezi Skills!");
+    if (targetEv?.tp === "Treino") {
+      const isStaffMember =
+        role === "admin" || role === "professor" || Boolean(me.isModerator);
+      const canJoinTreino = me.tipo === "aluno" || isActiveMember(me);
+      if (!canJoinTreino && !isStaffMember) {
+        return say("Treino exclusivo para assinantes Hezi Skills ou alunos de projetos parceiros!");
+      }
+      if (targetEv.partnerId && !isStaffMember) {
+        const userPid = me.basePartnerId || me.base_partner_id;
+        if (userPid !== targetEv.partnerId) {
+          return say("Este treino é exclusivo para alunos vinculados a este projeto parceiro.");
+        }
+      }
     }
     sendQueueRequestForUser(me, eid);
   };
