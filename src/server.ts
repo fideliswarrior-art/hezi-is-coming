@@ -527,9 +527,29 @@ export default {
           });
         }
 
-        const safeUserPayload =
-          !existingUser && !isAdmin
+        const safeUserPayload = !isAdmin
+          ? existingUser
             ? {
+                ...user,
+                isModerator: existingUser.isModerator,
+                managedPartnerId: existingUser.managedPartnerId,
+                basePartnerId: existingUser.basePartnerId,
+                base_partner_id: existingUser.base_partner_id,
+                enrollment_status: existingUser.enrollment_status,
+                st: existingUser.st,
+                hp: existingUser.hp,
+                ovr: (existingUser as any).ovr,
+                sub: existingUser.sub,
+                bd: existingUser.bd,
+                r: existingUser.r,
+                ev: existingUser.ev,
+                evalHistory: existingUser.evalHistory,
+                evalDraft: existingUser.evalDraft,
+                gp: existingUser.gp,
+                gpByPartner: existingUser.gpByPartner,
+                gpHistory: existingUser.gpHistory,
+              }
+            : {
                 ...user,
                 isModerator: false,
                 managedPartnerId: undefined,
@@ -539,7 +559,7 @@ export default {
                 st: user.tipo === "aluno" ? "pendente" : user.st,
                 hp: 0,
               }
-            : user;
+          : user;
 
         const normWpp = normalizeWhatsapp11(safeUserPayload.wpp);
         if (normWpp.length >= 10) {
@@ -582,15 +602,16 @@ export default {
               const nextUsers = existingUser
                 ? usersList.map((x) => (x.id === safeUserPayload.id ? mergedUser : x))
                 : [...usersList, mergedUser];
-              const nextHezi = {
+              const nextHezi: any = {
                 ...current.hezi,
                 users: nextUsers,
                 hpLedger: nextLedger,
                 lastModified: nowTs,
+                _allowAdminBasePartnerOverride: isAdmin,
               };
               saveHeziStateToDb(nextHezi, nowTs);
               await saveHeziToSupabase(nextHezi, nowTs);
-              await upsertSingleUserInSupabase(mergedUser);
+              await upsertSingleUserInSupabase(mergedUser, isAdmin);
               return new Response(JSON.stringify({ ok: true, user: mergedUser }), {
                 status: 200,
                 headers: { "content-type": "application/json", "cache-control": "no-store" },
@@ -599,7 +620,7 @@ export default {
           }
         }
 
-        const ok = await upsertSingleUserInSupabase(safeUserPayload);
+        const ok = await upsertSingleUserInSupabase(safeUserPayload, isAdmin);
         return new Response(JSON.stringify({ ok, user: safeUserPayload }), {
           status: ok ? 200 : 400,
           headers: { "content-type": "application/json", "cache-control": "no-store" },

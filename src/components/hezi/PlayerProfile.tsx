@@ -1472,7 +1472,7 @@ export function Painel({
 
   // Assinante Hezi Skills (Assinante Regular ou com Mensalidade Pendente — sem bloqueio de acesso!)
   const sub = u.sub || baseSub;
-  const isPaymentPending = u.st === "pendente" || u.st === "inativo";
+  const isPaymentPending = !isActiveMember(u) && (u.st === "pendente" || u.st === "inativo");
 
   return (
     <div className="p-4 space-y-4">

@@ -431,7 +431,10 @@ export async function loadFullSyncStateFromSupabase(): Promise<{
   }
 }
 
-export async function upsertSingleUserInSupabase(user: HeziUser): Promise<boolean> {
+export async function upsertSingleUserInSupabase(
+  user: HeziUser,
+  allowAdminBasePartnerOverride = false,
+): Promise<boolean> {
   const state = await loadFullSyncStateFromSupabase();
   const existingUsers: HeziUser[] = Array.isArray(state?.hezi?.users)
     ? state.hezi.users
@@ -447,7 +450,8 @@ export async function upsertSingleUserInSupabase(user: HeziUser): Promise<boolea
       ...(state?.hezi || {}),
       lastModified: ts,
       users: nextUsers,
-    },
+      _allowAdminBasePartnerOverride: allowAdminBasePartnerOverride,
+    } as any,
     ts,
   );
 }
