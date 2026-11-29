@@ -1473,7 +1473,7 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
                     <select
                       value={x.basePartnerId || x.base_partner_id || ""}
                       onChange={(e) => {
-                        const nextPid = e.target.value || undefined;
+                        const nextPid = e.target.value;
                         S.upd(x.id, {
                           basePartnerId: nextPid,
                           base_partner_id: nextPid,
@@ -1526,7 +1526,7 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
                     <select
                       value={x.managedPartnerId || ""}
                       onChange={(e) => {
-                        const nextManaged = e.target.value || undefined;
+                        const nextManaged = e.target.value;
                         S.upd(x.id, { managedPartnerId: nextManaged });
                         S.say(
                           nextManaged

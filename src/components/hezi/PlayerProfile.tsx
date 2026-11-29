@@ -1129,6 +1129,7 @@ export function Painel({
   const partnerList = usePartnerStore((s) => s.partners);
   const [editOpen, setEditOpen] = useState(false);
   const [subTab, setSubTab] = useState<"perfil" | "pass">(initialSubTab);
+  const globalPassConfig = useHeziPlatform((s) => s.globalPassConfig);
   const linkedPassPartner = u?.basePartnerId
     ? S.partners.find((p) => p.id === u.basePartnerId && p.active && p.modules?.heziPass)
     : undefined;
@@ -1200,7 +1201,7 @@ export function Painel({
           const rankWalletId = activePassPartner ? activePassPartner.id : "hezi";
           const rankSeasonId = activePassPartner
             ? activePassPartner.gpConfig?.seasonId || "2026-T1"
-            : "2026-T1";
+            : globalPassConfig?.seasonId || "2026-T1";
           const rankPool = activePassPartner
             ? S.users.filter((x) => x.basePartnerId === activePassPartner.id)
             : S.users;
@@ -1272,7 +1273,7 @@ export function Painel({
           const histWalletId = activePassPartner ? activePassPartner.id : "hezi";
           const histSeasonId = activePassPartner
             ? activePassPartner.gpConfig?.seasonId || "2026-T1"
-            : "2026-T1";
+            : globalPassConfig?.seasonId || "2026-T1";
           const filteredHistory = (u.gpHistory || []).filter(
             (h) =>
               (h.partnerId || "hezi") === histWalletId &&

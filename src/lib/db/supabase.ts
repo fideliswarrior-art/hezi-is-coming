@@ -127,8 +127,21 @@ export async function saveHeziToSupabase(
           autorizacaoImagem: u.autorizacaoImagem ?? prev.autorizacaoImagem,
           autorizacaoImagemData: u.autorizacaoImagemData ?? prev.autorizacaoImagemData,
           evalDraft: u.evalDraft ?? prev.evalDraft,
-          basePartnerId: allowAdminOverride ? u.basePartnerId : prev.basePartnerId,
-          base_partner_id: allowAdminOverride ? u.base_partner_id : prev.base_partner_id,
+          basePartnerId: allowAdminOverride
+            ? u.basePartnerId && String(u.basePartnerId).trim()
+              ? String(u.basePartnerId).trim()
+              : undefined
+            : prev.basePartnerId,
+          base_partner_id: allowAdminOverride
+            ? u.base_partner_id && String(u.base_partner_id).trim()
+              ? String(u.base_partner_id).trim()
+              : undefined
+            : prev.base_partner_id,
+          managedPartnerId: allowAdminOverride
+            ? u.managedPartnerId && String(u.managedPartnerId).trim()
+              ? String(u.managedPartnerId).trim()
+              : undefined
+            : prev.managedPartnerId,
           enrollment_status: allowAdminOverride ? u.enrollment_status : prev.enrollment_status,
           gpHistory: mergedGpHistory.length > 0 ? mergedGpHistory : u.gpHistory,
           claimedRewards: mergedClaimed.length > 0 ? mergedClaimed : u.claimedRewards,

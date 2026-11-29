@@ -19,8 +19,9 @@ import type { PartnerMatch, PartnerRegistration } from "../types";
 export function PartnerHubPage({ slug }: { slug: string }) {
   const sid = useHeziSession((s) => s.sid);
   const users = useHeziPlatform((s) => s.users);
+  const heziPartners = useHeziPlatform((s) => s.partners);
   const me = typeof sid === "number" ? users.find((u) => u.id === sid) || null : null;
-  const partners = usePartnerStore((s) => s.partners);
+  const legacyPartners = usePartnerStore((s) => s.partners);
   const circuits = usePartnerStore((s) => s.circuits);
   const subEvents = usePartnerStore((s) => s.subEvents);
   const registrations = usePartnerStore((s) => s.registrations);
@@ -34,9 +35,25 @@ export function PartnerHubPage({ slug }: { slug: string }) {
   const allUsers = useHeziPlatform((s) => s.users);
 
   const circuit = circuits.find((c) => c.slug === slug);
-  const partner = circuit
-    ? partners.find((p) => p.id === circuit.partner_id)
+  const heziPartner = circuit
+    ? heziPartners.find((p) => p.id === circuit.partner_id)
     : undefined;
+  const legacyPartner = circuit
+    ? legacyPartners.find((p) => p.id === circuit.partner_id)
+    : undefined;
+  const partner = heziPartner
+    ? {
+        id: heziPartner.id,
+        name: heziPartner.name,
+        slug: heziPartner.slug,
+        instagram: legacyPartner?.instagram || "",
+        bio: legacyPartner?.bio || "",
+        logo_url: legacyPartner?.logo_url || "",
+        banner_url: legacyPartner?.banner_url || "",
+        city: heziPartner.city,
+        neighborhood: heziPartner.neighborhood,
+      }
+    : legacyPartner;
 
   const [tab, setTab] = useState<"etapas" | "jogos" | "etapa_rank" | "geral">("etapas");
   const stages = useMemo(

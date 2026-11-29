@@ -392,7 +392,35 @@ export function PartnerDashboardPage({
     setFeedback({ ok: true, msg: `Etapa "${res.subEvent?.title}" criada com sucesso!` });
     setStageTitle("");
     setStageLocation("");
-    if (res.subEvent) setSelectedStageId(res.subEvent.id);
+    if (res.subEvent) {
+      setSelectedStageId(res.subEvent.id);
+      const circuitObj = partnerCircuits.find((c) => c.id === cid);
+      const modLabel =
+        circuitObj?.modality === "1x1"
+          ? "1x1"
+          : circuitObj?.modality === "5x5"
+            ? "5x5"
+            : "3x3";
+      const dateStr = stageStart
+        ? new Date(stageStart).toLocaleDateString("pt-BR")
+        : new Date().toLocaleDateString("pt-BR");
+      void fetch("/api/hezi/partner/events", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "create",
+          event: {
+            t: `${circuitObj?.title ? `${circuitObj.title} · ` : ""}${res.subEvent.title}`,
+            tp: "Campeonato",
+            q: dateStr,
+            l: stageLocation || activePartner.address || "Quadra Parceira",
+            r: `Etapa oficial ${modLabel} · ${activePartner.name}`,
+            partnerId: activePartner.id,
+            partnerEventId: res.subEvent.id,
+          },
+        }),
+      }).catch(() => {});
+    }
   };
 
   const handleAddRegistration = (e: React.FormEvent) => {

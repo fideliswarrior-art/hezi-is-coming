@@ -993,10 +993,9 @@ function HeziSuperApp() {
     staff &&
     (tab === "pelada" || (tab === "painel" && staffSubTab === "cm"));
 
-  const isPartnerOrCoach = usePartnerStore((s) =>
-    Boolean(
-      me && s.partners.some((p) => p.user_id === me.id || p.coach_user_id === me.id),
-    ),
+  const isPartnerOrCoach = Boolean(
+    me?.managedPartnerId &&
+      partners.some((p) => p.id === me.managedPartnerId && p.active),
   );
   const partnerPendingNotifCount = usePartnerStore((s) => {
     if (!me && role !== "admin") return 0;
@@ -1531,7 +1530,15 @@ function HeziSuperApp() {
               isAdmin={role === "admin"}
               initialPartnerId={selectedPartnerPanelId}
               appContext={S}
-              onBack={() => setTab("home")}
+              onBack={() => {
+                if (role === "admin" && selectedPartnerPanelId) {
+                  setSelectedPartnerPanelId(null);
+                  setStaffSubTab("pa");
+                  setTab("painel");
+                } else {
+                  setTab("home");
+                }
+              }}
             />
           ) : staff ? (
             <Staff
