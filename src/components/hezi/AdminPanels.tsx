@@ -158,9 +158,17 @@ export function Step({ v, set }: { v: number; set: (val: number) => void }) {
   );
 }
 
-export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPartnerId?: string }) {
+export function Avaliar({
+  S,
+  filterPartnerId,
+  preselectedStudentId,
+}: {
+  S: AppContextProps;
+  filterPartnerId?: string;
+  preselectedStudentId?: number;
+}) {
   const al = S.users.filter((x) => {
-    if (x.tipo !== "aluno" || x.st === "ex_aluno") return false;
+    if (x.st === "ex_aluno") return false;
     if (filterPartnerId) {
       const linked =
         x.basePartnerId === filterPartnerId || x.base_partner_id === filterPartnerId;
@@ -168,10 +176,10 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
         x.enrollment_status === "regular" || x.st === "ativo";
       return linked && regularOrActive;
     }
-    return true;
+    return x.tipo === "aluno";
   });
 
-  const [id, setId] = useState<number>(al[0]?.id ?? 1);
+  const [id, setId] = useState<number>(preselectedStudentId ?? al[0]?.id ?? 1);
   const [expandedEvalId, setExpandedEvalId] = useState<string | null>(null);
   const ci = "Mensal";
   const u = al.find((x) => x.id === id) || al[0];
@@ -214,6 +222,12 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
       setNt("");
     }
   };
+
+  useEffect(() => {
+    if (typeof preselectedStudentId === "number" && preselectedStudentId !== id) {
+      selectStudent(preselectedStudentId);
+    }
+  }, [preselectedStudentId]);
 
   if (!u) {
     return filterPartnerId ? (

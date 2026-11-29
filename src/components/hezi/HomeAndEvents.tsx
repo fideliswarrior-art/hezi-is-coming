@@ -325,9 +325,11 @@ export function Pelada({ S }: { S: AppContextProps }) {
       selectedEvent.courtMasterEnabled &&
       (S.role === "admin" ||
         S.role === "professor" ||
-        (S.role === "partner" &&
+        Boolean(S.me?.isModerator) ||
+        Boolean(
           S.me?.managedPartnerId &&
-          selectedEvent.partnerId === S.me.managedPartnerId)),
+            selectedEvent.partnerId === S.me.managedPartnerId,
+        )),
   );
 
   if (selectedEvent && canOperateEventCourtMaster && courtMasterMode) {

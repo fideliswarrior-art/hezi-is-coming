@@ -111,6 +111,7 @@ export interface PartnerCircuit {
   status: CircuitStatus;
   pin_on_home: boolean;
   gp_participation_bonus: number;
+  isImplicitSingle?: boolean;
   created_at: string;
 }
 

@@ -13,7 +13,7 @@ export function HomePartnerBanner() {
   const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
 
   const visibleCircuits = circuits.filter((c) => {
-    if (c.status !== "ativo" || !c.pin_on_home) return false;
+    if (c.status !== "ativo" || !c.pin_on_home || c.isImplicitSingle) return false;
     const stages = subEvents.filter((se) => se.circuit_id === c.id);
     if (stages.length === 0) {
       return nowMs - new Date(c.created_at).getTime() <= thirtyDaysMs;

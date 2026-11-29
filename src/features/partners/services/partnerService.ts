@@ -85,6 +85,8 @@ interface PartnerStoreState {
     modality: PartnerModality;
     description?: string;
     rules_summary?: string;
+    pin_on_home?: boolean;
+    isImplicitSingle?: boolean;
   }) => { ok: boolean; circuit?: PartnerCircuit; error?: string };
   updateCircuit: (
     circuitId: string,
@@ -147,6 +149,12 @@ interface PartnerStoreState {
     max_capacity?: number;
   }) => PartnerTrainingSlot;
   toggleTrainingSlot: (slotId: string) => void;
+  updateTrainingSlot: (
+    slotId: string,
+    patch: Partial<Pick<PartnerTrainingSlot, "title" | "weekday" | "start_time" | "end_time" | "max_capacity" | "is_active">>,
+  ) => void;
+  deleteTrainingSlot: (slotId: string) => void;
+  deleteSubEvent: (subEventId: string) => void;
   requestTrainingCheckin: (input: {
     partner_id: string;
     slot_id: string | null;
@@ -251,7 +259,7 @@ export const usePartnerStore = create<PartnerStoreState>()(
           partners: s.partners.map((p) => (p.id === id ? { ...p, ...patch } : p)),
         })),
 
-      createCircuit: ({ partner_id, title, modality, description, rules_summary }) => {
+      createCircuit: ({ partner_id, title, modality, description, rules_summary, pin_on_home, isImplicitSingle }) => {
         const cleanTitle = title.trim();
         if (!cleanTitle) {
           return { ok: false, error: "Informe o título do circuito." };
@@ -266,8 +274,9 @@ export const usePartnerStore = create<PartnerStoreState>()(
           description: description || "",
           rules_summary: rules_summary || "",
           status: "em_breve",
-          pin_on_home: false,
+          pin_on_home: pin_on_home ?? false,
           gp_participation_bonus: 15,
+          isImplicitSingle,
           created_at: new Date().toISOString(),
         };
         set((s) => ({ circuits: [circuit, ...s.circuits] }));
@@ -298,36 +307,10 @@ export const usePartnerStore = create<PartnerStoreState>()(
         if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
           return { ok: false, error: "Datas inválidas." };
         }
-        // Trava 1: bloquear start_date retroativo (tolerância de 12h do mesmo dia)
-        const startOfToday = new Date();
-        startOfToday.setHours(0, 0, 0, 0);
-        if (startMs < startOfToday.getTime()) {
-          return {
-            ok: false,
-            error: "Não é permitido criar etapa com data retroativa.",
-          };
-        }
         if (endMs < startMs) {
           return {
             ok: false,
             error: "A data de término não pode ser anterior ao início.",
-          };
-        }
-        // Trava 2: máximo 2 etapas homologáveis por mês no mesmo circuito
-        const d = new Date(startMs);
-        const yearMonth = `${d.getUTCFullYear()}-${d.getUTCMonth()}`;
-        const sameMonthStages = get().subEvents.filter((se) => {
-          if (se.circuit_id !== input.circuit_id || se.status === "cancelada") {
-            return false;
-          }
-          const sd = new Date(se.start_date);
-          return `${sd.getUTCFullYear()}-${sd.getUTCMonth()}` === yearMonth;
-        });
-        if (sameMonthStages.length >= 2) {
-          return {
-            ok: false,
-            error:
-              "Limite atingido: máximo de 2 etapas por mês neste circuito.",
           };
         }
 
@@ -722,6 +705,38 @@ export const usePartnerStore = create<PartnerStoreState>()(
             sl.id === slotId ? { ...sl, is_active: !sl.is_active } : sl,
           ),
         })),
+
+      updateTrainingSlot: (slotId, patch) =>
+        set((s) => ({
+          trainingSlots: (s.trainingSlots || []).map((sl) =>
+            sl.id === slotId ? { ...sl, ...patch } : sl,
+          ),
+        })),
+
+      deleteTrainingSlot: (slotId) =>
+        set((s) => ({
+          trainingSlots: (s.trainingSlots || []).filter((sl) => sl.id !== slotId),
+        })),
+
+      deleteSubEvent: (subEventId) =>
+        set((s) => {
+          const target = s.subEvents.find((se) => se.id === subEventId);
+          const remainingSubEvents = s.subEvents.filter((se) => se.id !== subEventId);
+          const targetCircuit = target
+            ? s.circuits.find((c) => c.id === target.circuit_id)
+            : undefined;
+          const remainingCircuits =
+            targetCircuit?.isImplicitSingle &&
+            !remainingSubEvents.some((se) => se.circuit_id === targetCircuit.id)
+              ? s.circuits.filter((c) => c.id !== targetCircuit.id)
+              : s.circuits;
+          return {
+            subEvents: remainingSubEvents,
+            circuits: remainingCircuits,
+            registrations: s.registrations.filter((r) => r.sub_event_id !== subEventId),
+            matches: s.matches.filter((m) => m.sub_event_id !== subEventId),
+          };
+        }),
 
       requestTrainingCheckin: ({ partner_id, slot_id, user_id, session_date }) => {
         const today = session_date || new Date().toISOString().slice(0, 10);

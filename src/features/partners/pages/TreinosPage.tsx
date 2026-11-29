@@ -25,9 +25,9 @@ export function TreinosPage() {
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
   const [selectedMapPartnerId, setSelectedMapPartnerId] = useState<string | null>(null);
 
-  const qualifiedPartners = useMemo<Partner[]>(() => {
+  const qualifiedPartners = useMemo<(Partner & { hasOvr?: boolean; hasTraining?: boolean })[]>(() => {
     return heziPartners
-      .filter((hp) => hp.active && hp.modules?.ovr === true)
+      .filter((hp) => hp.active && (hp.modules?.training === true || hp.modules?.ovr === true))
       .map((hp) => {
         const legacy = legacyPartners.find((lp) => lp.id === hp.id);
         const addr = (hp.address ?? legacy?.address ?? "").trim();
@@ -43,6 +43,8 @@ export function TreinosPage() {
           is_active: hp.active,
           created_at: new Date(hp.createdAt).toISOString(),
           partner_tier: "qualified" as const,
+          hasOvr: Boolean(hp.modules?.ovr),
+          hasTraining: Boolean(hp.modules?.training),
           city: hp.city || legacy?.city,
           neighborhood: hp.neighborhood ?? legacy?.neighborhood,
           state: hp.state ?? legacy?.state,
@@ -248,7 +250,18 @@ export function TreinosPage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filtered.map((p) => {
-              const slots = trainingSlots.filter((sl) => sl.partner_id === p.id && sl.is_active);
+              const hp = heziPartners.find((x) => x.id === p.id);
+              const hpSlots = (hp?.trainingSlots || [])
+                .filter((sl) => sl.is_active)
+                .map((sl) => ({
+                  id: sl.id,
+                  weekday: sl.weekday,
+                  start_time: sl.start_time,
+                }));
+              const slots =
+                hpSlots.length > 0
+                  ? hpSlots
+                  : trainingSlots.filter((sl) => sl.partner_id === p.id && sl.is_active);
               const scheduleText =
                 p.training_schedule_summary ||
                 slots
@@ -280,6 +293,17 @@ export function TreinosPage() {
                       </div>
                     )}
                     <div className="min-w-0">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-black uppercase mb-1 ${
+                          p.hasOvr && p.hasTraining
+                            ? "bg-[#FFF4EE] text-[#FF5500]"
+                            : "bg-[#F4F5F7] text-[#6E7381]"
+                        }`}
+                      >
+                        {p.hasOvr && p.hasTraining
+                          ? "Centro Oficial · Treinos + OVR"
+                          : "Projeto Parceiro · Treinos"}
+                      </span>
                       <h2 className="font-extrabold text-base text-[#111317] truncate">
                         {p.name}
                       </h2>

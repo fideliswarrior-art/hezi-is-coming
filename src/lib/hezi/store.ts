@@ -327,6 +327,16 @@ export interface HeziPartnerGpConfig {
   rewards: HeziPartnerGpReward[];
 }
 
+export interface HeziPartnerTrainingSlot {
+  id: string;
+  title: string;
+  weekday: number;
+  start_time: string;
+  end_time: string;
+  max_capacity: number;
+  is_active: boolean;
+}
+
 export interface HeziPartner {
   id: string;
   name: string;
@@ -337,6 +347,7 @@ export interface HeziPartner {
   active: boolean;
   createdAt: number;
   gpConfig?: HeziPartnerGpConfig;
+  trainingSlots?: HeziPartnerTrainingSlot[];
   address?: string;
   neighborhood?: string;
   state?: string;

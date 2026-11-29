@@ -17,13 +17,18 @@ import {
   AlertCircle,
   Copy,
   Link2,
+  Trash2,
 } from "lucide-react";
 import {
+  baseSub,
   getBrazilDateKey,
   getUserSeasonGp,
   hasConfirmedTrainingCheckinToday,
+  ovr,
   useHeziPlatform,
+  type HeziEventItem,
   type HeziPartner,
+  type HeziPartnerTrainingSlot,
 } from "../../../lib/hezi/store";
 import { Avaliar } from "../../../components/hezi/AdminPanels";
 import { PartnerGpConfigCard } from "../../../components/hezi/PartnerGpConfigCard";
@@ -54,13 +59,39 @@ export function PartnerDashboardPage({
 }: PartnerDashboardPageProps) {
   const users = useHeziPlatform((s) => s.users);
   const heziPartners = useHeziPlatform((s) => s.partners);
+  const heziEvents = useHeziPlatform((s) => s.evs);
   const updUser = useHeziPlatform((s) => s.updUser);
   const updPartner = useHeziPlatform((s) => s.updPartner);
   const [alunosSubTab, setAlunosSubTab] = useState<"lista" | "avaliar">("lista");
+  const [preselectedEvalStudentId, setPreselectedEvalStudentId] = useState<number | undefined>(
+    undefined,
+  );
   const [linkSearch, setLinkSearch] = useState("");
   const [linkingBusy, setLinkingBusy] = useState(false);
   const [sessionKey, setSessionKey] = useState("default");
   const [checkinBusyId, setCheckinBusyId] = useState<number | null>(null);
+  const [eventCreateMode, setEventCreateMode] = useState<"pelada" | "torneio_unico" | "circuito">(
+    "pelada",
+  );
+  const [peladaTitle, setPeladaTitle] = useState("");
+  const [peladaDate, setPeladaDate] = useState("");
+  const [peladaLocation, setPeladaLocation] = useState("");
+  const [peladaCourtMaster, setPeladaCourtMaster] = useState(true);
+  const [editingPeladaId, setEditingPeladaId] = useState<number | null>(null);
+  const [singleTitle, setSingleTitle] = useState("");
+  const [singleModality, setSingleModality] = useState<PartnerModality>("3x3");
+  const [singleCategory, setSingleCategory] = useState<CategoryCode>("open_masc");
+  const [singleDate, setSingleDate] = useState("");
+  const [singleLocation, setSingleLocation] = useState("");
+  const [editingStageId, setEditingStageId] = useState<string | null>(null);
+  const [editStageTitle, setEditStageTitle] = useState("");
+  const [editStageDate, setEditStageDate] = useState("");
+  const [editStageLocation, setEditStageLocation] = useState("");
+  const [editingSlotId, setEditingSlotId] = useState<string | null>(null);
+  const [editSlotTitle, setEditSlotTitle] = useState("");
+  const [editSlotWeekday, setEditSlotWeekday] = useState<number>(2);
+  const [editSlotStart, setEditSlotStart] = useState("16:30");
+  const [editSlotEnd, setEditSlotEnd] = useState("18:00");
   const { teams, rosterMembers } = useTeamStore();
   const {
     partners: legacyPartners,
@@ -77,6 +108,7 @@ export function PartnerDashboardPage({
     updateCircuit,
     createSubEvent,
     updateSubEvent,
+    deleteSubEvent,
     registerParticipant,
     updateRegistration,
     createMatch,
@@ -84,6 +116,8 @@ export function PartnerDashboardPage({
     upsertPlayerStat,
     addTrainingSlot,
     toggleTrainingSlot,
+    updateTrainingSlot,
+    deleteTrainingSlot,
     confirmTrainingCheckin,
     approveClassEnrollment,
     rejectClassEnrollment,
@@ -774,115 +808,140 @@ export function PartnerDashboardPage({
           </div>
         )}
 
-        {/* Navigation Pills (Organizado por Contexto: Minha Escola vs Torneios vs Perfil) */}
-        {activePartner.partner_tier === "qualified" ? (
-          <div className="bg-white border border-[#EAEBEF] rounded-2xl p-2.5 space-y-2">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div className="bg-[#F8F9FA] border border-[#EAEBEF] rounded-xl p-1.5 space-y-1">
-                <p className="text-[10px] font-black uppercase text-[#FF5500] px-2">
-                  Minha Escola &amp; Treinos
-                </p>
-                <div className="grid grid-cols-2 gap-1">
-                  {[
-                    { id: "turmas" as const, label: "Turmas", icon: Users },
-                    { id: "avaliar" as const, label: "Alunos", icon: Award },
-                  ].map((item) => {
-                    const Icon = item.icon;
-                    const active = tab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        onClick={() => setTab(item.id)}
-                        className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[11px] font-black uppercase transition ${
-                          active ? "bg-[#111317] text-white" : "text-[#6B7280] hover:bg-white"
-                        }`}
-                      >
-                        <Icon className="w-3.5 h-3.5" />
-                        <span>{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+        {/* Navegação Unificada em 4 Pilares */}
+        {(() => {
+          const modEvents = activeHeziPartner ? activeHeziPartner.modules?.events !== false : true;
+          const modTraining = activeHeziPartner
+            ? activeHeziPartner.modules?.training === true
+            : activePartner.partner_tier === "qualified";
+          const modAlunos = activeHeziPartner
+            ? Boolean(
+                activeHeziPartner.modules?.training ||
+                  activeHeziPartner.modules?.ovr ||
+                  activeHeziPartner.modules?.heziPass,
+              )
+            : activePartner.partner_tier === "qualified";
 
-              <div className="bg-[#F8F9FA] border border-[#EAEBEF] rounded-xl p-1.5 space-y-1">
-                <p className="text-[10px] font-black uppercase text-[#6B7280] px-2">
-                  Torneios &amp; Perfil
-                </p>
-                <div className="grid grid-cols-4 gap-1">
-                  {[
-                    { id: "circuitos" as const, label: "Etapas", icon: Trophy },
-                    { id: "inscricoes" as const, label: "Inscritos", icon: UserCheck },
-                    { id: "sumula" as const, label: "Súmula", icon: ClipboardCheck },
-                    { id: "identidade" as const, label: "Perfil", icon: Edit3 },
-                  ].map((item) => {
-                    const Icon = item.icon;
-                    const active = tab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        onClick={() => setTab(item.id)}
-                        className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-lg text-[10px] font-black uppercase transition ${
-                          active ? "bg-[#111317] text-white" : "text-[#6B7280] hover:bg-white"
-                        }`}
-                      >
-                        <Icon className="w-3.5 h-3.5" />
-                        <span>{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+          const pillars: {
+            key: "eventos" | "turmas" | "alunos" | "projeto";
+            label: string;
+            icon: typeof Trophy;
+            targetTab: PartnerTab;
+            active: boolean;
+            visible: boolean;
+          }[] = [
+            {
+              key: "eventos",
+              label: "Eventos & Peladas",
+              icon: Trophy,
+              targetTab: "circuitos",
+              active: tab === "circuitos" || tab === "inscricoes" || tab === "sumula",
+              visible: modEvents,
+            },
+            {
+              key: "turmas",
+              label: "Turmas & Chamada",
+              icon: Users,
+              targetTab: "turmas",
+              active: tab === "turmas",
+              visible: modTraining,
+            },
+            {
+              key: "alunos",
+              label: "Alunos & OVR",
+              icon: Award,
+              targetTab: "avaliar",
+              active: tab === "avaliar",
+              visible: modAlunos,
+            },
+            {
+              key: "projeto",
+              label: "Projeto & Hezi Pass",
+              icon: Edit3,
+              targetTab: "identidade",
+              active: tab === "identidade",
+              visible: true,
+            },
+          ];
+
+          return (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-white border border-[#EAEBEF] rounded-2xl p-1.5">
+              {pillars
+                .filter((p) => p.visible)
+                .map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => {
+                        if (item.key === "alunos") setAlunosSubTab("lista");
+                        setTab(item.targetTab);
+                      }}
+                      className={`flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-[11px] font-black uppercase transition ${
+                        item.active
+                          ? "bg-[#111317] text-white"
+                          : "text-[#6B7280] hover:bg-[#F8F9FA] hover:text-[#111317]"
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+            </div>
+          );
+        })()}
+
+        {/* Centro de Comando do Evento (Sub-abas internas para Torneio / Etapa) */}
+        {(tab === "inscricoes" || tab === "sumula") && partnerStages.length > 0 && (
+          <div className="bg-white border border-[#EAEBEF] rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setTab("circuitos")}
+                className="px-2.5 py-1.5 rounded-lg bg-[#F8F9FA] border border-[#EAEBEF] text-[11px] font-black uppercase text-[#111317]"
+              >
+                ← Eventos
+              </button>
+              <select
+                value={activeStage?.id || ""}
+                onChange={(e) => setSelectedStageId(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-bold max-w-[240px]"
+              >
+                {partnerStages.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.title} ({s.status})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTab("inscricoes")}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-black uppercase ${
+                  tab === "inscricoes" ? "bg-[#111317] text-white" : "bg-[#F8F9FA] text-[#6B7280]"
+                }`}
+              >
+                Inscritos &amp; Check-in
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("sumula")}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-black uppercase ${
+                  tab === "sumula" ? "bg-[#FF5500] text-white" : "bg-[#F8F9FA] text-[#6B7280]"
+                }`}
+              >
+                Súmula &amp; Homologar
+              </button>
             </div>
           </div>
-        ) : (
-          <div className="flex flex-wrap gap-1.5 bg-white border border-[#EAEBEF] rounded-2xl p-1.5">
-            {[
-              { id: "circuitos" as const, label: "Etapas", icon: Trophy },
-              { id: "inscricoes" as const, label: "Inscritos", icon: UserCheck },
-              { id: "sumula" as const, label: "Súmula", icon: ClipboardCheck },
-              { id: "identidade" as const, label: "Perfil", icon: Edit3 },
-            ].map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setTab(item.id)}
-                  className={`flex-1 min-w-[80px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-2.5 px-2 rounded-xl text-[11px] font-black uppercase transition ${
-                    active
-                      ? "bg-[#111317] text-white"
-                      : "text-[#6B7280] hover:bg-[#F8F9FA] hover:text-[#111317]"
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
         )}
 
-        {/* Stage Selector (for inscricoes and sumula) */}
-        {(tab === "inscricoes" || tab === "sumula") && partnerStages.length > 0 && (
-          <div className="bg-white border border-[#EAEBEF] rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-black uppercase text-[#6B7280]">Etapa Ativa:</span>
-            <select
-              value={activeStage?.id || ""}
-              onChange={(e) => setSelectedStageId(e.target.value)}
-              className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-bold"
-            >
-              {partnerStages.map((s) => (
-                <option key={s.id} value={s.id}>
-                  Etapa {s.stage_order}: {s.title} ({s.status})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {/* TAB 1: IDENTIDADE */}
+        {/* PILAR 4: PROJETO & HEZI PASS */}
         {tab === "identidade" && (
+          <>
           <form onSubmit={handleSaveIdentity} className="bg-white border border-[#EAEBEF] rounded-2xl p-5 space-y-4">
             <h2 className="text-sm font-black uppercase">Identidade do Projeto Parceiro</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -934,10 +993,12 @@ export function PartnerDashboardPage({
                 previewClassName="w-24 h-14 rounded-xl object-cover border border-[#EAEBEF]"
               />
             </div>
-            {(activeHeziPartner ? activeHeziPartner.modules?.ovr === true : activePartner.partner_tier === "qualified") && (
+            {(activeHeziPartner
+              ? Boolean(activeHeziPartner.modules?.training || activeHeziPartner.modules?.ovr)
+              : activePartner.partner_tier === "qualified") && (
             <div className="pt-3 border-t border-[#EAEBEF] space-y-3">
               <p className="text-xs font-black uppercase text-[#FF5500]">
-                Dados do Local &amp; Treinos (Mapa /treinos)
+                Dados do Local &amp; Treinos (Vitrine /treinos)
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
@@ -1013,29 +1074,76 @@ export function PartnerDashboardPage({
               Salvar Identidade
             </button>
           </form>
+          {activeHeziPartner?.modules?.heziPass && (
+            <div className="mt-4">
+              <PartnerGpConfigCard
+                partner={activeHeziPartner}
+                onSave={(gpConfig) => {
+                  updPartner(activeHeziPartner.id, { gpConfig });
+                  setFeedback({
+                    ok: true,
+                    msg: `Configuração do Hezi Pass de "${activeHeziPartner.name}" salva!`,
+                  });
+                }}
+              />
+            </div>
+          )}
+        </>
         )}
 
-        {/* TAB 5: TURMAS & TREINOS (PARCEIRO QUALIFICADO) */}
-        {tab === "turmas" && (activeHeziPartner ? activeHeziPartner.modules?.training === true : activePartner.partner_tier === "qualified") && (
+        {/* PILAR 2: TURMAS & CHAMADA */}
+        {tab === "turmas" && (activeHeziPartner ? activeHeziPartner.modules?.training === true : activePartner.partner_tier === "qualified") && (() => {
+          const baseSlots: HeziPartnerTrainingSlot[] =
+            activeHeziPartner?.trainingSlots && activeHeziPartner.trainingSlots.length > 0
+              ? activeHeziPartner.trainingSlots
+              : trainingSlots
+                  .filter((sl) => sl.partner_id === activePartner.id)
+                  .map((sl) => ({
+                    id: sl.id,
+                    title: sl.title,
+                    weekday: sl.weekday,
+                    start_time: sl.start_time,
+                    end_time: sl.end_time,
+                    max_capacity: sl.max_capacity,
+                    is_active: sl.is_active,
+                  }));
+          return (
           <div className="space-y-4">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                addTrainingSlot({
+                const created = addTrainingSlot({
                   partner_id: activePartner.id,
                   title: slotTitle,
                   weekday: slotWeekday,
                   start_time: slotStart,
                   end_time: slotEnd,
                 });
-                setFeedback({ ok: true, msg: "Turma/horário cadastrado!" });
+                const nextSlots: HeziPartnerTrainingSlot[] = [
+                  {
+                    id: created.id,
+                    title: created.title,
+                    weekday: created.weekday,
+                    start_time: created.start_time,
+                    end_time: created.end_time,
+                    max_capacity: created.max_capacity,
+                    is_active: created.is_active,
+                  },
+                  ...baseSlots,
+                ];
+                if (activeHeziPartner) {
+                  updPartner(activeHeziPartner.id, { trainingSlots: nextSlots });
+                }
+                setSlotTitle("");
+                setFeedback({ ok: true, msg: "Turma adicionada e sincronizada no projeto!" });
               }}
               className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-3"
             >
-              <h2 className="text-sm font-black uppercase">Cadastrar Turma &amp; Horário</h2>
+              <h2 className="text-sm font-black uppercase">Minhas Turmas (100% Editável)</h2>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
                 <input
                   type="text"
+                  required
                   value={slotTitle}
                   onChange={(e) => setSlotTitle(e.target.value)}
                   placeholder="Nome da Turma"
@@ -1076,49 +1184,149 @@ export function PartnerDashboardPage({
                 Adicionar Turma
               </button>
 
-              {trainingSlots.filter((sl) => sl.partner_id === activePartner.id).length > 0 && (
-                <div className="pt-2 border-t border-[#EAEBEF] space-y-1.5">
-                  {trainingSlots
-                    .filter((sl) => sl.partner_id === activePartner.id)
-                    .map((sl) => (
+              {baseSlots.length > 0 && (
+                <div className="pt-2 border-t border-[#EAEBEF] space-y-2">
+                  {baseSlots.map((sl) => {
+                    const isEditingSlot = editingSlotId === sl.id;
+                    return (
                       <div
                         key={sl.id}
-                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] text-xs"
+                        className="px-3 py-2.5 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] text-xs space-y-2"
                       >
-                        <span className="font-bold">
-                          {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][sl.weekday]} ·{" "}
-                          {sl.start_time}–{sl.end_time} · {sl.title}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const link = `${window.location.origin}/?turma=${activePartner.id}:${sl.id}`;
-                              void navigator.clipboard?.writeText(link);
-                              setFeedback({
-                                ok: true,
-                                msg: `Link da turma "${sl.title}" copiado! Envie para seus alunos solicitarem entrada.`,
-                              });
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#111317] text-white text-[10px] font-black uppercase"
-                          >
-                            <Link2 className="w-3 h-3" />
-                            Copiar Link
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => toggleTrainingSlot(sl.id)}
-                            className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase ${
-                              sl.is_active
-                                ? "bg-emerald-100 text-emerald-800"
-                                : "bg-gray-200 text-gray-600"
-                            }`}
-                          >
-                            {sl.is_active ? "Ativa" : "Pausada"}
-                          </button>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-bold">
+                            {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][sl.weekday]} ·{" "}
+                            {sl.start_time}–{sl.end_time} · {sl.title}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const link = `${window.location.origin}/?turma=${activePartner.id}:${sl.id}`;
+                                void navigator.clipboard?.writeText(link);
+                                setFeedback({
+                                  ok: true,
+                                  msg: `Link da turma "${sl.title}" copiado! Envie para seus alunos solicitarem entrada.`,
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#111317] text-white text-[10px] font-black uppercase"
+                            >
+                              <Link2 className="w-3 h-3" />
+                              Copiar Link
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isEditingSlot) {
+                                  setEditingSlotId(null);
+                                } else {
+                                  setEditingSlotId(sl.id);
+                                  setEditSlotTitle(sl.title);
+                                  setEditSlotWeekday(sl.weekday);
+                                  setEditSlotStart(sl.start_time);
+                                  setEditSlotEnd(sl.end_time);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-white border border-[#EAEBEF] text-[#111317] text-[10px] font-black uppercase"
+                            >
+                              {isEditingSlot ? "Fechar" : "Editar"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                toggleTrainingSlot(sl.id);
+                                const nextSlots = baseSlots.map((item) =>
+                                  item.id === sl.id ? { ...item, is_active: !item.is_active } : item,
+                                );
+                                if (activeHeziPartner) {
+                                  updPartner(activeHeziPartner.id, { trainingSlots: nextSlots });
+                                }
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase ${
+                                sl.is_active
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : "bg-gray-200 text-gray-600"
+                              }`}
+                            >
+                              {sl.is_active ? "Ativa" : "Pausada"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!window.confirm(`Excluir turma "${sl.title}"?`)) return;
+                                deleteTrainingSlot(sl.id);
+                                const nextSlots = baseSlots.filter((item) => item.id !== sl.id);
+                                if (activeHeziPartner) {
+                                  updPartner(activeHeziPartner.id, { trainingSlots: nextSlots });
+                                }
+                                setFeedback({ ok: true, msg: `Turma "${sl.title}" excluída.` });
+                              }}
+                              className="p-1 rounded-lg text-red-600 hover:bg-red-50"
+                              title="Excluir Turma"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
+                        {isEditingSlot && (
+                          <div className="pt-2 border-t border-[#EAEBEF] grid grid-cols-1 sm:grid-cols-5 gap-2">
+                            <input
+                              type="text"
+                              value={editSlotTitle}
+                              onChange={(e) => setEditSlotTitle(e.target.value)}
+                              className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-[#EAEBEF] bg-white text-xs font-semibold"
+                            />
+                            <select
+                              value={editSlotWeekday}
+                              onChange={(e) => setEditSlotWeekday(Number(e.target.value))}
+                              className="px-2 py-1.5 rounded-lg border border-[#EAEBEF] bg-white text-xs font-bold"
+                            >
+                              {["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"].map((d, i) => (
+                                <option key={d} value={i}>{d}</option>
+                              ))}
+                            </select>
+                            <div className="flex gap-1">
+                              <input
+                                type="time"
+                                value={editSlotStart}
+                                onChange={(e) => setEditSlotStart(e.target.value)}
+                                className="flex-1 px-1.5 py-1.5 rounded-lg border border-[#EAEBEF] bg-white text-xs"
+                              />
+                              <input
+                                type="time"
+                                value={editSlotEnd}
+                                onChange={(e) => setEditSlotEnd(e.target.value)}
+                                className="flex-1 px-1.5 py-1.5 rounded-lg border border-[#EAEBEF] bg-white text-xs"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const patch = {
+                                  title: editSlotTitle.trim() || sl.title,
+                                  weekday: editSlotWeekday,
+                                  start_time: editSlotStart,
+                                  end_time: editSlotEnd,
+                                };
+                                updateTrainingSlot(sl.id, patch);
+                                const nextSlots = baseSlots.map((item) =>
+                                  item.id === sl.id ? { ...item, ...patch } : item,
+                                );
+                                if (activeHeziPartner) {
+                                  updPartner(activeHeziPartner.id, { trainingSlots: nextSlots });
+                                }
+                                setEditingSlotId(null);
+                                setFeedback({ ok: true, msg: "Turma atualizada!" });
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-[#FF5500] text-white text-[11px] font-black uppercase"
+                            >
+                              Salvar
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    ))}
+                    );
+                  })}
                 </div>
               )}
             </form>
@@ -1447,23 +1655,12 @@ export function PartnerDashboardPage({
               )}
             </div>
 
-            {activeHeziPartner?.modules?.heziPass && (
-              <PartnerGpConfigCard
-                partner={activeHeziPartner}
-                onSave={(gpConfig) => {
-                  updPartner(activeHeziPartner.id, { gpConfig });
-                  setFeedback({
-                    ok: true,
-                    msg: `Configuração do Hezi Pass de "${activeHeziPartner.name}" salva!`,
-                  });
-                }}
-              />
-            )}
           </div>
-        )}
+          );
+        })()}
 
-        {/* TAB 6: ALUNOS (LISTA & CONVITE + AVALIAR ALUNOS) */}
-        {tab === "avaliar" && (activeHeziPartner ? activeHeziPartner.modules?.ovr === true : activePartner.partner_tier === "qualified") && (
+        {/* PILAR 3: ALUNOS & OVR (CRM UNIFICADO) */}
+        {tab === "avaliar" && (activeHeziPartner ? Boolean(activeHeziPartner.modules?.training || activeHeziPartner.modules?.ovr || activeHeziPartner.modules?.heziPass) : activePartner.partner_tier === "qualified") && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-2 bg-white border border-[#EAEBEF] rounded-2xl p-1.5">
               <button
@@ -1477,17 +1674,19 @@ export function PartnerDashboardPage({
               >
                 Alunos &amp; Convite
               </button>
-              <button
-                type="button"
-                onClick={() => setAlunosSubTab("avaliar")}
-                className={`py-2.5 px-3 rounded-xl text-xs font-black uppercase transition ${
-                  alunosSubTab === "avaliar"
-                    ? "bg-[#FF5500] text-white"
-                    : "text-[#6B7280] hover:bg-[#F8F9FA]"
-                }`}
-              >
-                Avaliar Alunos
-              </button>
+              {(!activeHeziPartner || activeHeziPartner.modules?.ovr) && (
+                <button
+                  type="button"
+                  onClick={() => setAlunosSubTab("avaliar")}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-black uppercase transition ${
+                    alunosSubTab === "avaliar"
+                      ? "bg-[#FF5500] text-white"
+                      : "text-[#6B7280] hover:bg-[#F8F9FA]"
+                  }`}
+                >
+                  Avaliar Alunos (/20)
+                </button>
+              )}
             </div>
 
             {alunosSubTab === "lista" ? (
@@ -1577,69 +1776,220 @@ export function PartnerDashboardPage({
                   </div>
                 )}
 
-                {/* Lista de Alunos do Projeto + Organização por Turma */}
+                {/* CRM Unificado de Alunos do Projeto */}
                 <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-3">
                   <h3 className="text-sm font-black uppercase">
-                    Alunos de {activePartner.name} ({users.filter((u) => u.base_partner_id === activePartner.id).length})
+                    Alunos de {activePartner.name} (
+                    {
+                      users.filter(
+                        (u) =>
+                          u.basePartnerId === activePartner.id ||
+                          u.base_partner_id === activePartner.id,
+                      ).length
+                    }
+                    )
                   </h3>
-                  {users.filter((u) => u.base_partner_id === activePartner.id).length === 0 ? (
+                  {users.filter(
+                    (u) =>
+                      u.basePartnerId === activePartner.id ||
+                      u.base_partner_id === activePartner.id,
+                  ).length === 0 ? (
                     <p className="text-xs text-[#6B7280]">
-                      Nenhum aluno aceito ainda. Copie o link acima e envie para seus alunos.
+                      Nenhum aluno aceito ainda. Copie o link acima ou vincule na aba Turmas &amp; Chamada.
                     </p>
                   ) : (
-                    <div className="space-y-2">
+                    <div className="space-y-2.5">
                       {users
-                        .filter((u) => u.base_partner_id === activePartner.id)
+                        .filter(
+                          (u) =>
+                            u.basePartnerId === activePartner.id ||
+                            u.base_partner_id === activePartner.id,
+                        )
                         .map((student) => {
-                          const slots = trainingSlots.filter((sl) => sl.partner_id === activePartner.id);
+                          const slots =
+                            activeHeziPartner?.trainingSlots && activeHeziPartner.trainingSlots.length > 0
+                              ? activeHeziPartner.trainingSlots
+                              : trainingSlots.filter((sl) => sl.partner_id === activePartner.id);
                           const isReg = student.enrollment_status === "regular";
+                          const partnerSeasonId = activeHeziPartner?.gpConfig?.seasonId || "2026-T1";
+                          const studentSeasonGp = getUserSeasonGp(
+                            student,
+                            activePartner.id,
+                            partnerSeasonId,
+                          );
+                          const rewards = activeHeziPartner?.gpConfig?.rewards || [];
+                          const nextReward = rewards.find((rw) => studentSeasonGp < rw.targetGp);
+                          const unlockedRewards = rewards.filter((rw) => studentSeasonGp >= rw.targetGp);
+                          const passPct = nextReward
+                            ? Math.min(100, Math.round((studentSeasonGp / nextReward.targetGp) * 100))
+                            : 100;
+
                           return (
                             <div
                               key={student.id}
-                              className="p-3 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] flex flex-wrap items-center justify-between gap-2 text-xs"
+                              className="p-3.5 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] space-y-2.5 text-xs"
                             >
-                              <div>
-                                <p className="font-black text-[#111317]">
-                                  {student.apelido || student.nome}
-                                </p>
-                                <p className="text-[11px] text-[#6B7280]">
-                                  @{student.username || "atleta"} · {student.class_label || "Sem turma definida"}
-                                </p>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <p className="font-black text-sm text-[#111317]">
+                                    {student.apelido || student.nome}
+                                  </p>
+                                  <p className="text-[11px] text-[#6B7280]">
+                                    @{student.username || "atleta"} · OVR{" "}
+                                    <span className="font-black text-[#FF5500]">
+                                      {ovr(student.sub || baseSub)}
+                                    </span>{" "}
+                                    · {student.class_label || "Sem turma definida"}
+                                  </p>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <select
+                                    value={student.class_label || ""}
+                                    onChange={(e) =>
+                                      updUser(student.id, { class_label: e.target.value })
+                                    }
+                                    className="px-2.5 py-1.5 rounded-lg border border-[#EAEBEF] bg-white text-[11px] font-bold"
+                                  >
+                                    <option value="">Sem turma definida</option>
+                                    {slots.map((sl) => {
+                                      const label = `${["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][sl.weekday]} ${sl.start_time.slice(0, 5)} · ${sl.title}`;
+                                      return (
+                                        <option key={sl.id} value={label}>
+                                          {label}
+                                        </option>
+                                      );
+                                    })}
+                                  </select>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updUser(student.id, {
+                                        enrollment_status: isReg ? "pendente" : "regular",
+                                      })
+                                    }
+                                    className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase ${
+                                      isReg
+                                        ? "bg-emerald-100 text-emerald-800"
+                                        : "bg-red-100 text-red-700"
+                                    }`}
+                                  >
+                                    {isReg ? "Regular" : "Pendente"}
+                                  </button>
+                                  {(!activeHeziPartner || activeHeziPartner.modules?.ovr) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setPreselectedEvalStudentId(student.id);
+                                        setAlunosSubTab("avaliar");
+                                      }}
+                                      className="px-2.5 py-1.5 rounded-lg bg-[#111317] text-white text-[10px] font-black uppercase hover:bg-[#FF5500] transition"
+                                    >
+                                      Avaliar /20
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      if (!window.confirm(`Desvincular ${student.apelido || student.nome} de ${activePartner.name}?`)) {
+                                        return;
+                                      }
+                                      const resp = await fetch("/api/hezi/partner/unlink-student", {
+                                        method: "POST",
+                                        headers: { "content-type": "application/json" },
+                                        body: JSON.stringify({
+                                          partnerId: activePartner.id,
+                                          userId: student.id,
+                                        }),
+                                      });
+                                      const data = (await resp.json().catch(() => ({}))) as {
+                                        ok?: boolean;
+                                        user?: Partial<typeof student>;
+                                      };
+                                      if (resp.ok && data.ok && data.user) {
+                                        updUser(student.id, data.user);
+                                        setFeedback({
+                                          ok: true,
+                                          msg: `${student.apelido || student.nome} desvinculado.`,
+                                        });
+                                      }
+                                    }}
+                                    className="px-2 py-1.5 rounded-lg bg-white border border-[#EAEBEF] text-red-600 text-[10px] font-black uppercase hover:bg-red-50"
+                                  >
+                                    Desvincular
+                                  </button>
+                                </div>
                               </div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <select
-                                  value={student.class_label || ""}
-                                  onChange={(e) =>
-                                    updUser(student.id, { class_label: e.target.value })
-                                  }
-                                  className="px-2.5 py-1.5 rounded-lg border border-[#EAEBEF] bg-white text-[11px] font-bold"
-                                >
-                                  <option value="">Sem turma definida</option>
-                                  {slots.map((sl) => {
-                                    const label = `${["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][sl.weekday]} ${sl.start_time.slice(0, 5)} · ${sl.title}`;
-                                    return (
-                                      <option key={sl.id} value={label}>
-                                        {label}
-                                      </option>
-                                    );
-                                  })}
-                                </select>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updUser(student.id, {
-                                      enrollment_status: isReg ? "pendente" : "regular",
-                                    })
-                                  }
-                                  className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase ${
-                                    isReg
-                                      ? "bg-emerald-100 text-emerald-800"
-                                      : "bg-red-100 text-red-700"
-                                  }`}
-                                >
-                                  {isReg ? "Regular" : "Pendente"}
-                                </button>
-                              </div>
+
+                              {activeHeziPartner?.modules?.heziPass && (
+                                <div className="pt-2 border-t border-[#EAEBEF] space-y-1.5">
+                                  <div className="flex items-center justify-between text-[11px]">
+                                    <span className="font-bold text-[#6B7280]">
+                                      Hezi Pass ({partnerSeasonId}):{" "}
+                                      <span className="text-[#111317] font-black">{studentSeasonGp} GP</span>
+                                      {nextReward ? ` / ${nextReward.targetGp} GP (${nextReward.title})` : " · Completo"}
+                                    </span>
+                                    <span className="font-black text-[#FF5500]">{passPct}%</span>
+                                  </div>
+                                  <div className="h-2 rounded-full bg-white overflow-hidden border border-[#EAEBEF]">
+                                    <div
+                                      className="h-full bg-[#FF5500] rounded-full"
+                                      style={{ width: `${passPct}%` }}
+                                    />
+                                  </div>
+                                  {unlockedRewards.length > 0 && (
+                                    <div className="flex flex-wrap gap-1.5 pt-1">
+                                      {unlockedRewards.map((rw) => {
+                                        const claimed = (student.claimedRewards || []).some(
+                                          (c) =>
+                                            c.partnerId === activePartner.id &&
+                                            c.seasonId === partnerSeasonId &&
+                                            c.level === rw.level,
+                                        );
+                                        return claimed ? (
+                                          <span
+                                            key={rw.id}
+                                            className="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-extrabold"
+                                          >
+                                            ✓ Nível {rw.level} Entregue
+                                          </span>
+                                        ) : (
+                                          <button
+                                            key={rw.id}
+                                            type="button"
+                                            onClick={async () => {
+                                              const resp = await fetch("/api/hezi/pass/claim-reward", {
+                                                method: "POST",
+                                                headers: { "content-type": "application/json" },
+                                                body: JSON.stringify({
+                                                  userId: student.id,
+                                                  partnerId: activePartner.id,
+                                                  seasonId: partnerSeasonId,
+                                                  level: rw.level,
+                                                  title: rw.title,
+                                                }),
+                                              });
+                                              const data = (await resp.json().catch(() => ({}))) as {
+                                                ok?: boolean;
+                                                user?: Partial<typeof student>;
+                                              };
+                                              if (resp.ok && data.ok && data.user) {
+                                                updUser(student.id, data.user);
+                                                setFeedback({
+                                                  ok: true,
+                                                  msg: `Prêmio Nível ${rw.level} marcado como entregue para ${student.apelido || student.nome}!`,
+                                                });
+                                              }
+                                            }}
+                                            className="px-2 py-1 rounded-lg bg-[#FFF4EE] border border-[#FFD8C2] text-[#FF5400] text-[10px] font-extrabold hover:bg-[#FFE6D6]"
+                                          >
+                                            🎁 Entregar Prêmio Nível {rw.level}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
                             </div>
                           );
                         })}
@@ -1650,20 +2000,372 @@ export function PartnerDashboardPage({
             ) : (
               appContext && (
                 <div className="bg-white border border-[#EAEBEF] rounded-2xl p-3 sm:p-4">
-                  <Avaliar S={appContext} filterPartnerId={activePartner.id} />
+                  <Avaliar
+                    S={appContext}
+                    filterPartnerId={activePartner.id}
+                    preselectedStudentId={preselectedEvalStudentId}
+                  />
                 </div>
               )
             )}
           </div>
         )}
 
-        {/* TAB 2: CIRCUITOS & ETAPAS */}
+        {/* PILAR 1: EVENTOS & PELADAS */}
         {tab === "circuitos" && (
           <div className="space-y-4">
-            {/* Existing Circuits */}
+            {/* + Novo Evento (3 formatos) */}
             <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-3">
-              <h2 className="text-sm font-black uppercase">Meus Circuitos Licenciados</h2>
-              {partnerCircuits.map((c) => (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-black uppercase">+ Novo Evento no Bloco</h2>
+                <div className="flex gap-1.5">
+                  {(
+                    [
+                      ["pelada", "Pelada / Racha"],
+                      ["torneio_unico", "Torneio Único"],
+                      ["circuito", "Circuito"],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setEventCreateMode(mode)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-black uppercase transition ${
+                        eventCreateMode === mode
+                          ? "bg-[#FF5500] text-white"
+                          : "bg-[#F8F9FA] text-[#6B7280] border border-[#EAEBEF]"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {eventCreateMode === "pelada" && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!peladaTitle.trim()) return;
+                    const payload = {
+                      id: editingPeladaId ?? undefined,
+                      t: peladaTitle.trim(),
+                      tp: "Pelada",
+                      q: peladaDate.trim() || new Date().toLocaleDateString("pt-BR"),
+                      l: peladaLocation.trim() || activePartner.address || "Quadra do Projeto",
+                      r: `Pelada oficial · ${activePartner.name}`,
+                      partnerId: activePartner.id,
+                      city: activePartner.city,
+                      courtMasterEnabled: peladaCourtMaster,
+                    };
+                    const resp = await fetch("/api/hezi/partner/events", {
+                      method: "POST",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({
+                        action: editingPeladaId ? "update" : "create",
+                        event: payload,
+                      }),
+                    });
+                    const data = (await resp.json().catch(() => ({}))) as {
+                      ok?: boolean;
+                      evs?: HeziEventItem[];
+                    };
+                    if (resp.ok && data.ok) {
+                      if (Array.isArray(data.evs)) {
+                        useHeziPlatform.setState({ evs: data.evs });
+                      }
+                      setFeedback({
+                        ok: true,
+                        msg: editingPeladaId
+                          ? "Pelada atualizada com sucesso!"
+                          : "Pelada publicada na Home e pronta para Court Master!",
+                      });
+                      setPeladaTitle("");
+                      setPeladaDate("");
+                      setPeladaLocation("");
+                      setEditingPeladaId(null);
+                    } else {
+                      setFeedback({ ok: false, msg: "Não foi possível salvar a pelada." });
+                    }
+                  }}
+                  className="space-y-2.5 pt-2 border-t border-[#EAEBEF]"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={peladaTitle}
+                      onChange={(e) => setPeladaTitle(e.target.value)}
+                      placeholder="Nome da Pelada (ex: Racha de Sexta)"
+                      className="sm:col-span-2 px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-semibold"
+                    />
+                    <input
+                      type="text"
+                      value={peladaDate}
+                      onChange={(e) => setPeladaDate(e.target.value)}
+                      placeholder="Dia / Horário (ex: Sexta 19h)"
+                      className="px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                    <input
+                      type="text"
+                      value={peladaLocation}
+                      onChange={(e) => setPeladaLocation(e.target.value)}
+                      placeholder="Local / Quadra"
+                      className="px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
+                    />
+                    <label className="flex items-center gap-2 text-xs font-bold text-[#111317] px-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={peladaCourtMaster}
+                        onChange={(e) => setPeladaCourtMaster(e.target.checked)}
+                        className="w-4 h-4 accent-[#FF5500]"
+                      />
+                      Ativar Court Master (Fila + Placar + Cronômetro)
+                    </label>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      className="px-4 py-2 rounded-xl bg-[#111317] text-white text-xs font-black uppercase"
+                    >
+                      {editingPeladaId ? "Salvar Pelada" : "Publicar Pelada"}
+                    </button>
+                    {editingPeladaId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingPeladaId(null);
+                          setPeladaTitle("");
+                          setPeladaDate("");
+                          setPeladaLocation("");
+                        }}
+                        className="px-3 py-2 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] text-xs font-bold"
+                      >
+                        Cancelar
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
+
+              {eventCreateMode === "torneio_unico" && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!singleTitle.trim()) return;
+                    const cRes = createCircuit({
+                      partner_id: activePartner.id,
+                      title: singleTitle.trim(),
+                      modality: singleModality,
+                      description: `Torneio único ${singleModality} · ${activePartner.name}`,
+                      rules_summary: "Regras oficiais HEZI",
+                      pin_on_home: false,
+                      isImplicitSingle: true,
+                    });
+                    if (!cRes.ok || !cRes.circuit) {
+                      setFeedback({ ok: false, msg: cRes.error || "Erro ao criar torneio." });
+                      return;
+                    }
+                    const sRes = createSubEvent({
+                      circuit_id: cRes.circuit.id,
+                      partner_id: activePartner.id,
+                      title: singleTitle.trim(),
+                      category: singleCategory,
+                      has_third_place_match: true,
+                      start_date: singleDate ? new Date(singleDate).toISOString() : new Date().toISOString(),
+                      end_date: singleDate ? new Date(singleDate).toISOString() : new Date().toISOString(),
+                      location: singleLocation || activePartner.address || "Quadra Parceira",
+                      max_participants: 16,
+                    });
+                    if (!sRes.ok || !sRes.subEvent) {
+                      setFeedback({ ok: false, msg: sRes.error || "Erro ao criar etapa." });
+                      return;
+                    }
+                    try {
+                      const evResp = await fetch("/api/hezi/partner/events", {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({
+                          action: "create",
+                          event: {
+                            t: singleTitle.trim(),
+                            tp: "Campeonato",
+                            q: singleDate
+                              ? new Date(singleDate).toLocaleDateString("pt-BR")
+                              : new Date().toLocaleDateString("pt-BR"),
+                            l: singleLocation || activePartner.address || "Quadra Parceira",
+                            r: `Torneio Único ${singleModality} · ${activePartner.name}`,
+                            partnerId: activePartner.id,
+                            city: activePartner.city,
+                            modality: singleModality,
+                            category: singleCategory,
+                            courtMasterEnabled: false,
+                          },
+                        }),
+                      });
+                      const evData = (await evResp.json().catch(() => ({}))) as {
+                        ok?: boolean;
+                        event?: { id?: number };
+                        evs?: HeziEventItem[];
+                      };
+                      if (evResp.ok && evData.ok) {
+                        if (typeof evData.event?.id === "number") {
+                          updateSubEvent(sRes.subEvent.id, { heziEventId: evData.event.id });
+                        }
+                        if (Array.isArray(evData.evs)) {
+                          useHeziPlatform.setState({ evs: evData.evs });
+                        }
+                      }
+                    } catch {
+                      /* fallback local */
+                    }
+                    setSingleTitle("");
+                    setSingleLocation("");
+                    setSelectedStageId(sRes.subEvent.id);
+                    setTab("inscricoes");
+                    setFeedback({ ok: true, msg: `Torneio "${sRes.subEvent.title}" criado!` });
+                  }}
+                  className="space-y-2.5 pt-2 border-t border-[#EAEBEF]"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={singleTitle}
+                      onChange={(e) => setSingleTitle(e.target.value)}
+                      placeholder="Nome do Torneio Único (ex: Copa Bairro 3x3)"
+                      className="sm:col-span-2 px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-semibold"
+                    />
+                    <select
+                      value={singleModality}
+                      onChange={(e) => setSingleModality(e.target.value as PartnerModality)}
+                      className="px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-bold"
+                    >
+                      <option value="1x1">1x1</option>
+                      <option value="3x3">3x3</option>
+                      <option value="5x5">5x5</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <select
+                      value={singleCategory}
+                      onChange={(e) => setSingleCategory(e.target.value as CategoryCode)}
+                      className="px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-bold"
+                    >
+                      {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="date"
+                      value={singleDate}
+                      onChange={(e) => setSingleDate(e.target.value)}
+                      className="px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={singleLocation}
+                      onChange={(e) => setSingleLocation(e.target.value)}
+                      placeholder="Local / Quadra"
+                      className="px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-[#FF5500] text-white text-xs font-black uppercase"
+                  >
+                    Criar Torneio Único
+                  </button>
+                </form>
+              )}
+            </div>
+
+            {/* Peladas & Rachas do Bloco */}
+            {(() => {
+              const partnerPeladas = heziEvents.filter(
+                (ev) => ev.partnerId === activePartner.id && ev.tp === "Pelada",
+              );
+              if (partnerPeladas.length === 0) return null;
+              return (
+                <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-2.5">
+                  <h2 className="text-sm font-black uppercase">Peladas &amp; Rachas ({partnerPeladas.length})</h2>
+                  {partnerPeladas.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="p-3.5 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] flex flex-wrap items-center justify-between gap-2 text-xs"
+                    >
+                      <div>
+                        <p className="font-black text-sm text-[#111317]">{ev.t}</p>
+                        <p className="text-[11px] text-[#6B7280]">
+                          {ev.q} · {ev.l} · {ev.f.length} na fila
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {ev.courtMasterEnabled && appContext && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              appContext.setSelectedEventId(ev.id);
+                              appContext.setTab("pelada");
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-[#FF5500] text-white text-[11px] font-black uppercase"
+                          >
+                            Abrir Court Master
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEventCreateMode("pelada");
+                            setEditingPeladaId(ev.id);
+                            setPeladaTitle(ev.t);
+                            setPeladaDate(ev.q);
+                            setPeladaLocation(ev.l);
+                            setPeladaCourtMaster(Boolean(ev.courtMasterEnabled));
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-white border border-[#EAEBEF] text-[11px] font-black uppercase"
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!window.confirm(`Excluir pelada "${ev.t}"?`)) return;
+                            const resp = await fetch("/api/hezi/partner/events", {
+                              method: "POST",
+                              headers: { "content-type": "application/json" },
+                              body: JSON.stringify({ action: "delete", event: { id: ev.id } }),
+                            });
+                            const data = (await resp.json().catch(() => ({}))) as {
+                              ok?: boolean;
+                              evs?: HeziEventItem[];
+                            };
+                            if (resp.ok && data.ok && Array.isArray(data.evs)) {
+                              useHeziPlatform.setState({ evs: data.evs });
+                              setFeedback({ ok: true, msg: `Pelada "${ev.t}" excluída.` });
+                            }
+                          }}
+                          className="p-1.5 rounded-lg text-red-600 hover:bg-red-50"
+                          title="Excluir Pelada"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+
+            {/* Existing Circuits (only explicit circuits, or when creating Circuito) */}
+            {(partnerCircuits.some((c) => !c.isImplicitSingle) || eventCreateMode === "circuito") && (
+            <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-3">
+              <h2 className="text-sm font-black uppercase">Circuitos (Série de Etapas)</h2>
+              {partnerCircuits.filter((c) => !c.isImplicitSingle).map((c) => (
                 <div key={c.id} className="p-3.5 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-black">{c.title}</span>
@@ -1800,20 +2502,24 @@ export function PartnerDashboardPage({
                 </button>
               </form>
             </div>
+            )}
 
-            {/* Stages List & Create Stage */}
+            {/* Torneios & Etapas */}
             <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-black uppercase">Etapas do Circuito</h2>
-                <span className="text-[11px] text-[#6B7280] font-semibold">Máx. 2 etapas/mês · Sem datas retroativas</span>
+                <h2 className="text-sm font-black uppercase">Torneios &amp; Etapas ({partnerStages.length})</h2>
+                <span className="text-[11px] text-[#6B7280] font-semibold">Criação livre · Auditoria HEZI na chancela de HP</span>
               </div>
 
               <div className="space-y-2">
-                {partnerStages.map((s) => (
+                {partnerStages.map((s) => {
+                  const isEditingStage = editingStageId === s.id;
+                  return (
                   <div
                     key={s.id}
-                    className="p-3.5 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] flex flex-wrap items-center justify-between gap-2"
+                    className="p-3.5 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] space-y-2"
                   >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-black">
@@ -1832,9 +2538,10 @@ export function PartnerDashboardPage({
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       {s.status === "inscricoes_abertas" && (
                         <button
+                          type="button"
                           onClick={() => updateSubEvent(s.id, { status: "em_andamento" })}
                           className="px-3 py-1.5 rounded-lg bg-[#111317] text-white text-[11px] font-black uppercase"
                         >
@@ -1842,17 +2549,133 @@ export function PartnerDashboardPage({
                         </button>
                       )}
                       <button
+                        type="button"
                         onClick={() => {
                           setSelectedStageId(s.id);
-                          setTab("sumula");
+                          setTab("inscricoes");
                         }}
                         className="px-3 py-1.5 rounded-lg bg-[#FF5500] text-white text-[11px] font-black uppercase"
                       >
-                        Abrir Súmula
+                        Gerenciar Evento
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isEditingStage) {
+                            setEditingStageId(null);
+                          } else {
+                            setEditingStageId(s.id);
+                            setEditStageTitle(s.title);
+                            setEditStageDate(s.start_date.slice(0, 10));
+                            setEditStageLocation(s.location);
+                          }
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-white border border-[#EAEBEF] text-[11px] font-black uppercase"
+                      >
+                        {isEditingStage ? "Fechar" : "Editar"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!window.confirm(`Excluir etapa "${s.title}"?`)) return;
+                          if (s.heziEventId) {
+                            const resp = await fetch("/api/hezi/partner/events", {
+                              method: "POST",
+                              headers: { "content-type": "application/json" },
+                              body: JSON.stringify({
+                                action: "delete",
+                                event: { id: s.heziEventId },
+                              }),
+                            });
+                            const data = (await resp.json().catch(() => ({}))) as {
+                              ok?: boolean;
+                              evs?: HeziEventItem[];
+                            };
+                            if (resp.ok && data.ok && Array.isArray(data.evs)) {
+                              useHeziPlatform.setState({ evs: data.evs });
+                            }
+                          }
+                          deleteSubEvent(s.id);
+                          setFeedback({ ok: true, msg: `Etapa "${s.title}" excluída.` });
+                        }}
+                        className="p-1.5 rounded-lg text-red-600 hover:bg-red-50"
+                        title="Excluir Etapa"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
+                    </div>
+
+                    {isEditingStage && (
+                      <div className="pt-2 border-t border-[#EAEBEF] grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <input
+                          type="text"
+                          value={editStageTitle}
+                          onChange={(e) => setEditStageTitle(e.target.value)}
+                          placeholder="Título"
+                          className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-[#EAEBEF] bg-white text-xs font-semibold"
+                        />
+                        <input
+                          type="date"
+                          value={editStageDate}
+                          onChange={(e) => setEditStageDate(e.target.value)}
+                          className="px-2.5 py-1.5 rounded-lg border border-[#EAEBEF] bg-white text-xs"
+                        />
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={editStageLocation}
+                            onChange={(e) => setEditStageLocation(e.target.value)}
+                            placeholder="Local"
+                            className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#EAEBEF] bg-white text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const nextIso = editStageDate
+                                ? new Date(editStageDate).toISOString()
+                                : s.start_date;
+                              updateSubEvent(s.id, {
+                                title: editStageTitle.trim() || s.title,
+                                start_date: nextIso,
+                                end_date: nextIso,
+                                location: editStageLocation.trim() || s.location,
+                              });
+                              if (s.heziEventId) {
+                                const resp = await fetch("/api/hezi/partner/events", {
+                                  method: "POST",
+                                  headers: { "content-type": "application/json" },
+                                  body: JSON.stringify({
+                                    action: "update",
+                                    event: {
+                                      id: s.heziEventId,
+                                      t: editStageTitle.trim() || s.title,
+                                      q: new Date(nextIso).toLocaleDateString("pt-BR"),
+                                      l: editStageLocation.trim() || s.location,
+                                    },
+                                  }),
+                                });
+                                const data = (await resp.json().catch(() => ({}))) as {
+                                  ok?: boolean;
+                                  evs?: HeziEventItem[];
+                                };
+                                if (resp.ok && data.ok && Array.isArray(data.evs)) {
+                                  useHeziPlatform.setState({ evs: data.evs });
+                                }
+                              }
+                              setEditingStageId(null);
+                              setFeedback({ ok: true, msg: "Evento atualizado!" });
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-[#FF5500] text-white text-[11px] font-black uppercase"
+                          >
+                            Salvar
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               <form onSubmit={handleCreateStage} className="pt-3 border-t border-[#EAEBEF] space-y-3">
