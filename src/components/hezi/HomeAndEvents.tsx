@@ -96,6 +96,7 @@ export function Home({ S }: { S: AppContextProps }) {
   useTick(15000);
   const peladaStore = usePelada();
   const { circuits: partnerCircuits, subEvents: partnerSubEvents, partners } = usePartnerStore();
+  const [shirtSize, setShirtSize] = useState<"P" | "M" | "G" | "GG">("G");
   const rollingEvents = S.evs.filter((ev) => isEventRollingNow(ev, new Date()));
 
   return (
@@ -236,12 +237,34 @@ export function Home({ S }: { S: AppContextProps }) {
             </p>
           </div>
 
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <span className="text-xs font-extrabold text-[#6E7381] uppercase">
+              Tamanho
+            </span>
+            <div className="flex gap-1.5">
+              {(["P", "M", "G", "GG"] as const).map((sz) => (
+                <button
+                  key={sz}
+                  type="button"
+                  onClick={() => setShirtSize(sz)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border transition ${
+                    shirtSize === sz
+                      ? "bg-[#111317] text-white border-[#111317]"
+                      : "bg-[#F4F5F7] text-[#6E7381] border-[#EAEBEF] hover:text-[#111317]"
+                  }`}
+                >
+                  {sz}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <Btn
-            href={wa("Quero reservar: Hezi Shirt 001 (R$ 70,00)")}
+            href={wa(`Quero reservar: Hezi Shirt 001 · Tamanho ${shirtSize} (R$ 70,00)`)}
             c={OB}
           >
             <MessageCircle className="w-4 h-4" />
-            Reservar via WhatsApp
+            Reservar via WhatsApp ({shirtSize})
           </Btn>
         </div>
       </div>

@@ -35,140 +35,20 @@ const SEED_CIRCUIT_ID = "circuit-rei-asfalto-2026";
 const SEED_STAGE_1_ID = "stage-rei-asfalto-01";
 const SEED_STAGE_2_ID = "stage-rei-asfalto-02";
 
-const SEED_PARTNERS: Partner[] = [
-  {
-    id: SEED_PARTNER_ID,
-    user_id: 901,
-    name: "Rei do Asfalto 1x1",
-    slug: "rei-do-asfalto-1x1",
-    bio: "O maior circuito independente de basquete 1x1 de rua da região, licenciado pela HEZI FAM.",
-    instagram: "@reidoasfalto1x1",
-    logo_url: "",
-    banner_url: "",
-    is_active: true,
-    created_at: "2026-01-10T10:00:00Z",
-  },
-];
+const SEED_PARTNERS: Partner[] = [];
 
-const SEED_CIRCUITS: PartnerCircuit[] = [
-  {
-    id: SEED_CIRCUIT_ID,
-    partner_id: SEED_PARTNER_ID,
-    title: "Circuito Anual 1x1 — Temporada 2026",
-    slug: "circuito-anual-1x1-2026",
-    modality: "1x1",
-    sanction_tier: "HEZI_100",
-    description:
-      "Etapas mensais no formato mata-mata 1x1 até 11 pontos (ou 7 minutos). Pontuação oficial válida para o Ranking HEZI.",
-    rules_summary:
-      "Jogos até 11 pts (cesta vale 1 e 2). Check-in obrigatório 20 min antes.",
-    status: "ativo",
-    pin_on_home: true,
-    gp_participation_bonus: 15,
-    created_at: "2026-01-15T10:00:00Z",
-  },
-];
+const SEED_CIRCUITS: PartnerCircuit[] = [];
 
-const SEED_SUB_EVENTS: PartnerSubEvent[] = [
-  {
-    id: SEED_STAGE_1_ID,
-    circuit_id: SEED_CIRCUIT_ID,
-    partner_id: SEED_PARTNER_ID,
-    title: "Etapa 01 — Abertura",
-    stage_order: 1,
-    category: "open_masc",
-    sanction_tier_override: null,
-    has_third_place_match: true,
-    start_date: "2026-02-15T14:00:00Z",
-    end_date: "2026-02-15T19:00:00Z",
-    location: "Quadra Central HEZI · Praça da Matriz",
-    max_participants: 16,
-    status: "homologada",
-    homologated_at: "2026-02-15T20:00:00Z",
-    homologated_by: 1,
-    created_at: "2026-01-20T10:00:00Z",
-  },
-  {
-    id: SEED_STAGE_2_ID,
-    circuit_id: SEED_CIRCUIT_ID,
-    partner_id: SEED_PARTNER_ID,
-    title: "Etapa 02 — Verão",
-    stage_order: 2,
-    category: "open_masc",
-    sanction_tier_override: null,
-    has_third_place_match: true,
-    start_date: "2026-12-12T14:00:00Z",
-    end_date: "2026-12-12T19:00:00Z",
-    location: "Quadra Central HEZI · Praça da Matriz",
-    max_participants: 16,
-    status: "inscricoes_abertas",
-    homologated_at: null,
-    homologated_by: null,
-    created_at: "2026-11-20T10:00:00Z",
-  },
-];
+const SEED_SUB_EVENTS: PartnerSubEvent[] = [];
 
-const SEED_REGISTRATIONS: PartnerRegistration[] = [
-  { id: "reg-s1-1", sub_event_id: SEED_STAGE_1_ID, circuit_id: SEED_CIRCUIT_ID, user_id: 1, team_id: null, participant_name: "Fidelis", roster_checkins: [], checked_in: true, contact_whatsapp: "(21) 99999-0001", instagram: "@hezifidelis", approval_status: "confirmado", final_placement: 1 },
-  { id: "reg-s1-2", sub_event_id: SEED_STAGE_1_ID, circuit_id: SEED_CIRCUIT_ID, user_id: 2, team_id: null, participant_name: "Bezerra", roster_checkins: [], checked_in: true, contact_whatsapp: "(21) 99999-0002", instagram: "@bezerra", approval_status: "confirmado", final_placement: 2 },
-  { id: "reg-s1-3", sub_event_id: SEED_STAGE_1_ID, circuit_id: SEED_CIRCUIT_ID, user_id: 3, team_id: null, participant_name: "Ambi", roster_checkins: [], checked_in: true, contact_whatsapp: "(21) 99999-0003", instagram: "@arth12x", approval_status: "confirmado", final_placement: 3 },
-  { id: "reg-s1-4", sub_event_id: SEED_STAGE_1_ID, circuit_id: SEED_CIRCUIT_ID, user_id: 4, team_id: null, participant_name: "4 e meia", roster_checkins: [], checked_in: true, contact_whatsapp: "(21) 99999-0004", instagram: "@dnj77_7", approval_status: "confirmado", final_placement: 4 },
-  { id: "reg-s1-5", sub_event_id: SEED_STAGE_1_ID, circuit_id: SEED_CIRCUIT_ID, user_id: 5, team_id: null, participant_name: "Jotape", roster_checkins: [], checked_in: true, contact_whatsapp: "(21) 99999-0005", instagram: "@fika2k", approval_status: "confirmado", final_placement: 5 },
-  { id: "reg-s1-6", sub_event_id: SEED_STAGE_1_ID, circuit_id: SEED_CIRCUIT_ID, user_id: 6, team_id: null, participant_name: "Miquéias", roster_checkins: [], checked_in: true, contact_whatsapp: "(21) 99999-0006", instagram: "@miqueias", approval_status: "confirmado", final_placement: 6 },
-  { id: "reg-s1-7", sub_event_id: SEED_STAGE_1_ID, circuit_id: SEED_CIRCUIT_ID, user_id: 7, team_id: null, participant_name: "Hezikenny", roster_checkins: [], checked_in: true, contact_whatsapp: "(21) 99999-0007", instagram: "@hezikenny", approval_status: "confirmado", final_placement: 7 },
-  { id: "reg-s1-8", sub_event_id: SEED_STAGE_1_ID, circuit_id: SEED_CIRCUIT_ID, user_id: 8, team_id: null, participant_name: "Chefe do Vocaro", roster_checkins: [], checked_in: true, contact_whatsapp: "(21) 99999-0008", instagram: "@hernzndz", approval_status: "confirmado", final_placement: 8 },
-];
+const SEED_REGISTRATIONS: PartnerRegistration[] = [];
 
-const SEED_MATCHES: PartnerMatch[] = [
-  { id: "m-s1-qf1", sub_event_id: SEED_STAGE_1_ID, round_name: "Quartas", bracket_type: "main_draw", is_final: false, is_third_place: false, player_a_id: "reg-s1-1", player_b_id: "reg-s1-8", score_a: 11, score_b: 5, winner_id: "reg-s1-1", result_type: "played", status: "finalizado" },
-  { id: "m-s1-qf2", sub_event_id: SEED_STAGE_1_ID, round_name: "Quartas", bracket_type: "main_draw", is_final: false, is_third_place: false, player_a_id: "reg-s1-4", player_b_id: "reg-s1-5", score_a: 11, score_b: 8, winner_id: "reg-s1-4", result_type: "played", status: "finalizado" },
-  { id: "m-s1-qf3", sub_event_id: SEED_STAGE_1_ID, round_name: "Quartas", bracket_type: "main_draw", is_final: false, is_third_place: false, player_a_id: "reg-s1-2", player_b_id: "reg-s1-7", score_a: 11, score_b: 6, winner_id: "reg-s1-2", result_type: "played", status: "finalizado" },
-  { id: "m-s1-qf4", sub_event_id: SEED_STAGE_1_ID, round_name: "Quartas", bracket_type: "main_draw", is_final: false, is_third_place: false, player_a_id: "reg-s1-3", player_b_id: "reg-s1-6", score_a: 11, score_b: 7, winner_id: "reg-s1-3", result_type: "played", status: "finalizado" },
-  { id: "m-s1-sf1", sub_event_id: SEED_STAGE_1_ID, round_name: "Semifinal", bracket_type: "main_draw", is_final: false, is_third_place: false, player_a_id: "reg-s1-1", player_b_id: "reg-s1-4", score_a: 11, score_b: 7, winner_id: "reg-s1-1", result_type: "played", status: "finalizado" },
-  { id: "m-s1-sf2", sub_event_id: SEED_STAGE_1_ID, round_name: "Semifinal", bracket_type: "main_draw", is_final: false, is_third_place: false, player_a_id: "reg-s1-2", player_b_id: "reg-s1-3", score_a: 11, score_b: 9, winner_id: "reg-s1-2", result_type: "played", status: "finalizado" },
-  { id: "m-s1-3rd", sub_event_id: SEED_STAGE_1_ID, round_name: "Disputa 3º Lugar", bracket_type: "main_draw", is_final: false, is_third_place: true, player_a_id: "reg-s1-3", player_b_id: "reg-s1-4", score_a: 11, score_b: 6, winner_id: "reg-s1-3", result_type: "played", status: "finalizado" },
-  { id: "m-s1-fin", sub_event_id: SEED_STAGE_1_ID, round_name: "Final", bracket_type: "main_draw", is_final: true, is_third_place: false, player_a_id: "reg-s1-1", player_b_id: "reg-s1-2", score_a: 11, score_b: 8, winner_id: "reg-s1-1", result_type: "played", status: "finalizado" },
-];
+const SEED_MATCHES: PartnerMatch[] = [];
 
-const SEED_STATS: PartnerPlayerStat[] = [
-  { id: "st-1", match_id: "m-s1-fin", sub_event_id: SEED_STAGE_1_ID, circuit_id: SEED_CIRCUIT_ID, registration_id: "reg-s1-1", user_id: 1, player_name: "Fidelis", points: 11, two_pointers: 3, three_pointers: 2, rebounds: 4, assists: 0, blocks_steals: 2, is_mvp: true },
-  { id: "st-2", match_id: "m-s1-fin", sub_event_id: SEED_STAGE_1_ID, circuit_id: SEED_CIRCUIT_ID, registration_id: "reg-s1-2", user_id: 2, player_name: "Bezerra", points: 8, two_pointers: 2, three_pointers: 1, rebounds: 3, assists: 0, blocks_steals: 1, is_mvp: false },
-];
+const SEED_STATS: PartnerPlayerStat[] = [];
 
 function buildSeedLedger(): HpLedgerEntry[] {
-  const preview = computeHomologationPreview({
-    circuit: SEED_CIRCUITS[0],
-    subEvent: SEED_SUB_EVENTS[0],
-    registrations: SEED_REGISTRATIONS,
-    matches: SEED_MATCHES,
-  });
-  return preview.rows
-    .filter((r) => r.total_hp > 0)
-    .map((r) => ({
-      id: `ledger-seed-${r.registration_id}`,
-      user_id: r.user_id,
-      team_id: r.team_id,
-      entry_scope: "individual",
-      circuit_id: SEED_CIRCUIT_ID,
-      sub_event_id: SEED_STAGE_1_ID,
-      modality: "1x1",
-      category: "open_masc",
-      season_year: 2026,
-      effective_tier: preview.effective_tier || "HEZI_100",
-      final_placement: r.final_placement || 1,
-      real_wins_count: r.real_wins_main,
-      real_losses_count: r.real_losses_main,
-      point_diff_sum: r.point_diff_sum,
-      placement_hp: r.placement_hp,
-      win_bonus_hp: r.win_bonus_hp,
-      total_hp: r.total_hp,
-      status: "active",
-      revoke_reason: null,
-      created_at: "2026-02-15T20:00:00Z",
-      participant_name: r.participant_name,
-      circuit_title: SEED_CIRCUITS[0].title,
-      sub_event_title: SEED_SUB_EVENTS[0].title,
-    }));
+  return [];
 }
 
 interface PartnerStoreState {
@@ -1042,6 +922,35 @@ export const usePartnerStore = create<PartnerStoreState>()(
           ),
         })),
     }),
-    { name: "hezi-partners-v1" },
+    {
+      name: "hezi-partners-v1",
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        const LEGACY_PARTNER_IDS = new Set([SEED_PARTNER_ID, "rei-do-asfalto-1x1"]);
+        const LEGACY_CIRCUIT_IDS = new Set([SEED_CIRCUIT_ID]);
+        const LEGACY_STAGE_IDS = new Set([SEED_STAGE_1_ID, SEED_STAGE_2_ID]);
+        state.partners = (state.partners || []).filter(
+          (p) => !LEGACY_PARTNER_IDS.has(p.id) && p.slug !== "rei-do-asfalto-1x1",
+        );
+        state.circuits = (state.circuits || []).filter(
+          (c) => !LEGACY_CIRCUIT_IDS.has(c.id) && !LEGACY_PARTNER_IDS.has(c.partner_id),
+        );
+        state.subEvents = (state.subEvents || []).filter(
+          (se) =>
+            !LEGACY_STAGE_IDS.has(se.id) &&
+            !LEGACY_CIRCUIT_IDS.has(se.circuit_id) &&
+            !LEGACY_PARTNER_IDS.has(se.partner_id),
+        );
+        state.registrations = (state.registrations || []).filter(
+          (r) => !String(r.id).startsWith("reg-s1-") && !LEGACY_STAGE_IDS.has(r.sub_event_id),
+        );
+        state.matches = (state.matches || []).filter(
+          (m) => !String(m.id).startsWith("m-s1-") && !LEGACY_STAGE_IDS.has(m.sub_event_id),
+        );
+        state.hpLedger = (state.hpLedger || []).filter(
+          (l) => !String(l.id).startsWith("ledger-seed-") && !LEGACY_CIRCUIT_IDS.has(l.circuit_id),
+        );
+      },
+    },
   ),
 );

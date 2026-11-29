@@ -757,7 +757,6 @@ export function Assinantes({ S }: { S: AppContextProps }) {
             bloco &ldquo;Usuários&rdquo;.
           </p>
         </div>
-        <Chip c="bg-[#FFF4EE] text-[#FF5400]">2x GP Automático</Chip>
       </div>
 
       {assinantesList.length === 0 ? (
@@ -794,8 +793,8 @@ export function Assinantes({ S }: { S: AppContextProps }) {
                 </p>
                 <p className="text-xs text-[#6E7381]">
                   {x.st === "ex_aluno"
-                    ? "Ex-Assinante (Exibido como Comum)"
-                    : "Assinante Hezi Skills (2x GP)"}{" "}
+                    ? "Ex-Aluno (Exibido como Comum)"
+                    : "Aluno Hezi Skills"}{" "}
                   · <span className="n font-bold text-[#10B981]">{x.gp ?? 0} GP</span>
                   {x.st !== "ex_aluno" ? ` · ${x.of ?? 0} sem.` : ""}
                 </p>
@@ -832,7 +831,7 @@ export function Assinantes({ S }: { S: AppContextProps }) {
                           S.say(
                             `${x.nome}: atualizado para ${
                               stKey === "ativo"
-                                ? "Matrícula Regular (2x GP ativo)"
+                                ? "Matrícula Regular"
                                 : stKey === "pendente"
                                   ? "Mensalidade Pendente (acesso liberado com aviso em vermelho)"
                                   : "Ex-Assinante (dados preservados, exibido como usuário comum)"
@@ -1029,8 +1028,9 @@ export function Assinantes({ S }: { S: AppContextProps }) {
 // NOVO BLOCO ADMINISTRATIVO: "USUÁRIOS" NO GERAL (SEPARADO DE ALUNOS)
 // ---------------------------------------------------------------------------
 export function UsuariosGeral({ S }: { S: AppContextProps }) {
-  const generalUsers = S.users.filter((x) => x.tipo !== "aluno");
+  const generalUsers = S.users;
   const [search, setSearch] = useState("");
+  const [partnerFilter, setPartnerFilter] = useState<string>("all");
   const [sel, setSel] = useState<number>(generalUsers[0]?.id ?? 0);
   const [creatingMock, setCreatingMock] = useState(false);
   const [mockForm, setMockForm] = useState({
@@ -1045,6 +1045,17 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
   });
 
   const filtered = generalUsers.filter((x) => {
+    const pid = x.basePartnerId || x.base_partner_id || "";
+    if (partnerFilter === "none" && pid) return false;
+    if (partnerFilter === "alunos" && x.tipo !== "aluno" && !pid) return false;
+    if (
+      partnerFilter !== "all" &&
+      partnerFilter !== "none" &&
+      partnerFilter !== "alunos" &&
+      pid !== partnerFilter
+    ) {
+      return false;
+    }
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -1317,12 +1328,28 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
           </form>
         )}
 
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar por nome, @usuario, apelido ou e-mail..."
-          className="w-full bg-[#F4F5F7] border border-[#EAEBEF] rounded-xl px-3.5 py-2.5 text-xs font-medium outline-none focus:ring-2 ring-[#FF5400]"
-        />
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por nome, @usuario, apelido ou e-mail..."
+            className="flex-1 bg-[#F4F5F7] border border-[#EAEBEF] rounded-xl px-3.5 py-2.5 text-xs font-medium outline-none focus:ring-2 ring-[#FF5400]"
+          />
+          <select
+            value={partnerFilter}
+            onChange={(e) => setPartnerFilter(e.target.value)}
+            className="bg-[#F4F5F7] border border-[#EAEBEF] rounded-xl px-3 py-2.5 text-xs font-bold text-[#111317] outline-none"
+          >
+            <option value="all">Todos ({generalUsers.length})</option>
+            <option value="alunos">Vinculados / Alunos</option>
+            <option value="none">Sem parceiro</option>
+            {S.partners.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {filtered.length === 0 ? (
@@ -1424,21 +1451,7 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
                     </button>
                   )}
 
-                  {x.tipo === "jogador" ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        S.upd(x.id, { tipo: "professor" });
-                        S.say(
-                          `${x.nome} foi promovido a Professor! Agora possui poderes para organizar eventos e avaliar atletas.`,
-                        );
-                      }}
-                      className="text-xs font-extrabold rounded-xl bg-[#111317] hover:bg-[#FF5400] text-white px-3 py-1.5 transition flex items-center gap-1.5"
-                    >
-                      <UserCog className="w-3.5 h-3.5 text-[#FF5400]" />
-                      Promover a Professor
-                    </button>
-                  ) : (
+                  {x.tipo === "professor" && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1450,24 +1463,122 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
                       Remover cargo de Professor
                     </button>
                   )}
+                </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      S.upd(x.id, {
-                        tipo: "aluno",
-                        st: "ativo",
-                        sub: x.sub || baseSub,
-                        bd: x.bd || B0(),
-                      });
-                      S.say(
-                        ` ${x.nome} agora é Assinante Hezi Skills (movido para a aba Assinantes com 2x GP)!`,
-                      );
-                    }}
-                    className="text-xs font-extrabold rounded-xl bg-[#FFF4EE] hover:bg-[#FF5400] text-[#FF5400] hover:text-white border border-[#FF5400]/30 px-3 py-1.5 transition"
-                  >
-                     Tornar Assinante
-                  </button>
+                <div className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2 border-t border-[#EAEBEF]">
+                  <div>
+                    <label className="block text-[10px] font-extrabold uppercase text-[#6E7381] mb-1">
+                      Parceiro Base (Aluno)
+                    </label>
+                    <select
+                      value={x.basePartnerId || x.base_partner_id || ""}
+                      onChange={(e) => {
+                        const nextPid = e.target.value || undefined;
+                        S.upd(x.id, {
+                          basePartnerId: nextPid,
+                          base_partner_id: nextPid,
+                          enrollment_status: nextPid
+                            ? x.enrollment_status && x.enrollment_status !== "none"
+                              ? x.enrollment_status
+                              : "regular"
+                            : "none",
+                        });
+                        S.say(
+                          nextPid
+                            ? `${x.nome} vinculado ao parceiro.`
+                            : `${x.nome} desvinculado do parceiro.`,
+                        );
+                      }}
+                      className="w-full bg-[#F4F5F7] border border-[#EAEBEF] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#111317]"
+                    >
+                      <option value="">Sem vínculo</option>
+                      {S.partners.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-extrabold uppercase text-[#6E7381] mb-1">
+                      Matrícula no Parceiro
+                    </label>
+                    <select
+                      value={x.enrollment_status || "none"}
+                      onChange={(e) => {
+                        const nextStatus = e.target.value as "regular" | "pendente" | "none";
+                        S.upd(x.id, { enrollment_status: nextStatus });
+                        S.say(`Matrícula de ${x.nome} atualizada para ${nextStatus}.`);
+                      }}
+                      className="w-full bg-[#F4F5F7] border border-[#EAEBEF] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#111317]"
+                    >
+                      <option value="none">Nenhuma</option>
+                      <option value="regular">Regular</option>
+                      <option value="pendente">Pendente</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-extrabold uppercase text-[#6E7381] mb-1">
+                      Gestor de Parceiro
+                    </label>
+                    <select
+                      value={x.managedPartnerId || ""}
+                      onChange={(e) => {
+                        const nextManaged = e.target.value || undefined;
+                        S.upd(x.id, { managedPartnerId: nextManaged });
+                        S.say(
+                          nextManaged
+                            ? `${x.nome} definido como gestor do parceiro.`
+                            : `Permissão de gestor removida de ${x.nome}.`,
+                        );
+                      }}
+                      className="w-full bg-[#F4F5F7] border border-[#EAEBEF] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#111317]"
+                    >
+                      <option value="">Não é gestor</option>
+                      {S.partners.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <div className="flex-1">
+                      <label className="block text-[10px] font-extrabold uppercase text-[#6E7381] mb-1">
+                        Status (st)
+                      </label>
+                      <select
+                        value={x.st || "pendente"}
+                        onChange={(e) => {
+                          const nextSt = e.target.value as "ativo" | "pendente" | "ex_aluno";
+                          S.upd(x.id, { st: nextSt });
+                          S.say(`Status de ${x.nome}: ${nextSt}`);
+                        }}
+                        className="w-full bg-[#F4F5F7] border border-[#EAEBEF] rounded-lg px-2 py-1.5 text-xs font-bold text-[#111317]"
+                      >
+                        <option value="ativo">Ativo</option>
+                        <option value="pendente">Pendente</option>
+                        <option value="ex_aluno">Ex-Aluno</option>
+                      </select>
+                    </div>
+                    <div className="w-20">
+                      <label className="block text-[10px] font-extrabold uppercase text-[#6E7381] mb-1">
+                        Ofensiva
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={x.of ?? 0}
+                        onChange={(e) =>
+                          S.upd(x.id, { of: Math.max(0, Number(e.target.value) || 0) })
+                        }
+                        className="w-full bg-[#F4F5F7] border border-[#EAEBEF] rounded-lg px-2 py-1.5 text-xs font-bold text-[#111317]"
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -2872,7 +2983,13 @@ export function BancoDados({ S }: { S: AppContextProps }) {
   );
 }
 
-function ParceirosPanel({ S }: { S: AppContextProps }) {
+function ParceirosPanel({
+  S,
+  onOpenPartnerPanel,
+}: {
+  S: AppContextProps;
+  onOpenPartnerPanel?: (partnerId: string) => void;
+}) {
   const globalPassConfig = useHeziPlatform((st) => st.globalPassConfig);
   const setGlobalPassConfig = useHeziPlatform((st) => st.setGlobalPassConfig);
   const [showGlobalPassCfg, setShowGlobalPassCfg] = useState(false);
@@ -3263,6 +3380,15 @@ function ParceirosPanel({ S }: { S: AppContextProps }) {
                     >
                       {p.active ? "Pausar" : "Ativar"}
                     </button>
+                    {onOpenPartnerPanel && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenPartnerPanel(p.id)}
+                        className="text-xs font-extrabold px-2.5 py-1.5 rounded-lg bg-[#111317] text-white hover:bg-[#FF5400] transition"
+                      >
+                        Abrir Painel
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() =>
@@ -3420,11 +3546,13 @@ export function Staff({
   initialSubTab,
   onSubTabChange,
   profileSubTab = "perfil",
+  onOpenPartnerPanel,
 }: {
   S: AppContextProps;
   initialSubTab?: StaffSubTabKey;
   onSubTabChange?: (st: StaffSubTabKey) => void;
   profileSubTab?: "perfil" | "pass";
+  onOpenPartnerPanel?: (partnerId: string) => void;
 }) {
   const adm = S.role === "admin";
   const isPartner = S.role === "partner" && Boolean(S.currentPartner);
@@ -3578,7 +3706,7 @@ export function Staff({
       ) : t === "ev" ? (
         <Eventos S={scopedS} />
       ) : t === "pa" && adm ? (
-        <ParceirosPanel S={S} />
+        <ParceirosPanel S={S} onOpenPartnerPanel={onOpenPartnerPanel} />
       ) : t === "db" && adm ? (
         <BancoDados S={S} />
       ) : t === "perfil" && S.me ? (

@@ -15,12 +15,12 @@ export function AssinantePage({ S }: { S: AppContextProps }) {
     {
       icon: <Dribbble className="w-5 h-5 text-[#FF5400]" />,
       title: "Treinos de Elite com a Hezi Skills",
-      desc: "Aulas práticas em quadra, turma fechada apenas com assinantes selecionados, treino fechado, focados em fundamentos reais de jogo, evolução expressiva, e leitura.",
+      desc: "Aulas práticas em quadra em Centros Oficiais credenciados pela HEZI, focadas em fundamentos reais de jogo, evolução expressiva e leitura.",
     },
     {
       icon: <Award className="w-5 h-5 text-[#FF5400]" />,
       title: "Avaliação de evolução Mensal com progresso digital",
-      desc: "Avaliação técnica periódica com nossos professores analíse de fundamento, detecção de assimetria, e  nota técnica. Overall (65 → 99)",
+      desc: "Avaliação técnica periódica (/20) com nossos professores: análise de fundamento, detecção de assimetria e nota técnica. Overall (65 → 99).",
     },
     {
       icon: <Zap className="w-5 h-5 text-[#FF5400]" />,
@@ -49,7 +49,7 @@ export function AssinantePage({ S }: { S: AppContextProps }) {
           Evolua seu jogo, torne-se um atleta de elite.
         </h1>
         <p className="text-xs text-[#9CA3AF] leading-relaxed">
-          Confira todas as vantagens exclusivas para assinantes da comunidade HEZI:
+          Escolha um Centro Oficial credenciado pela HEZI em /treinos, treine na sua quadra base e acompanhe sua evolução técnica e Hezi Pass:
         </p>
       </div>
 
@@ -76,12 +76,20 @@ export function AssinantePage({ S }: { S: AppContextProps }) {
           Pronto para evoluir?
         </p>
         <p className="text-xs text-[#6E7381]">
-          Clique no botão abaixo para falar diretamente com a equipe da Hezi no WhatsApp e ativar sua assinatura.
+          Encontre um Centro Oficial credenciado perto de você ou fale com nossa equipe no WhatsApp.
         </p>
-        <Btn href={wppUrl} c={OB}>
-          <MessageCircle className="w-4 h-4" />
-          Quero ser assinante
-        </Btn>
+        <div className="space-y-2">
+          <a
+            href="/treinos"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#111317] text-white font-extrabold text-sm py-3 px-4 hover:bg-[#1f232b] transition"
+          >
+            Ver Centros Oficiais (/treinos) →
+          </a>
+          <Btn href={wppUrl} c={OB}>
+            <MessageCircle className="w-4 h-4" />
+            Quero ser assinante
+          </Btn>
+        </div>
 
         {S.role === "visitante" && !S.me && (
           <div className="pt-2 border-t border-[#FF5400]/20 flex items-center justify-center gap-3 text-xs text-[#6E7381]">

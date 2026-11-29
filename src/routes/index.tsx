@@ -342,6 +342,7 @@ function HeziSuperApp() {
   );
   const [staffSubTab, setStaffSubTab] = useState<StaffSubTabKey>("ev");
   const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
+  const [selectedPartnerPanelId, setSelectedPartnerPanelId] = useState<string | null>(null);
   const [notifModalOpen, setNotifModalOpen] = useState(false);
   const [cad, setCad] = useState(false);
   const [pend, setPend] = useState<number | null>(null);
@@ -1118,7 +1119,10 @@ function HeziSuperApp() {
               {role !== "visitante" &&
                 !(me?.tipo === "aluno" && me?.st !== "ex_aluno") &&
                 role !== "admin" &&
-                role !== "professor" && (
+                role !== "professor" &&
+                role !== "partner" &&
+                !isPartnerOrCoach &&
+                !(me && isActiveMember(me)) && (
                   <>
                     <span className="text-white/40 select-none">|</span>
                     <button
@@ -1307,18 +1311,34 @@ function HeziSuperApp() {
                               <span className="text-sm"></span>
                               Times Oficiais
                             </button>
-                            {(role === "partner" || role === "admin" || isPartnerOrCoach) && (
+                            {(me?.managedPartnerId || isPartnerOrCoach) && (
                               <button
                                 type="button"
                                 onClick={() => {
                                   setAccountMenuOpen(false);
                                   setSelectedEventId(null);
+                                  setSelectedPartnerPanelId(me?.managedPartnerId || null);
                                   setTab("partner_panel");
                                 }}
                                 className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-extrabold bg-[#FF5400] text-white hover:bg-[#e04b00] transition text-left"
                               >
                                 <span className="text-sm"></span>
                                 PAINEL DO PARCEIRO
+                              </button>
+                            )}
+                            {role === "admin" && !me?.managedPartnerId && !isPartnerOrCoach && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAccountMenuOpen(false);
+                                  setSelectedEventId(null);
+                                  setStaffSubTab("pa");
+                                  setTab("painel");
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-extrabold bg-[#FF5400] text-white hover:bg-[#e04b00] transition text-left"
+                              >
+                                <span className="text-sm"></span>
+                                GERENCIAR PARCEIROS
                               </button>
                             )}
                                 
@@ -1362,7 +1382,6 @@ function HeziSuperApp() {
                                           ["nf", "🔔 Notificações"] as [StaffSubTabKey, string],
                                         ] as [StaffSubTabKey, string][])
                                       : ([
-                                          ["al", "⚡ Assinantes"],
                                           ["us", "🏀 Usuários"],
                                           ["ev", "📅 Eventos"],
                                           ...(role === "admin"
@@ -1510,6 +1529,7 @@ function HeziSuperApp() {
             <PartnerDashboardPage
               currentUserId={me?.id ?? null}
               isAdmin={role === "admin"}
+              initialPartnerId={selectedPartnerPanelId}
               appContext={S}
               onBack={() => setTab("home")}
             />
@@ -1520,6 +1540,10 @@ function HeziSuperApp() {
               initialSubTab={staffSubTab}
               onSubTabChange={setStaffSubTab}
               profileSubTab={profileSubTab}
+              onOpenPartnerPanel={(pid) => {
+                setSelectedPartnerPanelId(pid);
+                setTab("partner_panel");
+              }}
             />
           ) : (
             <Painel S={S} initialSubTab={profileSubTab} />

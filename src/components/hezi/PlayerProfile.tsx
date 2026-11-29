@@ -1230,7 +1230,7 @@ export function Painel({
                   const pos = idx + 1;
                   const isMe = item.id === u.id;
                   const medal =
-                    pos === 1 ? "" : pos === 2 ? "" : pos === 3 ? "" : `#${pos}`;
+                    pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : `#${pos}`;
                   const nick = item.apelido?.trim() || (item.nome || "Atleta").split(" ")[0];
                   const itemGp = getUserSeasonGp(item, rankWalletId, rankSeasonId);
                   return (
@@ -1538,7 +1538,6 @@ export function Painel({
               ) : (
                 <Chip c={GRN}> Matrícula Regular</Chip>
               )}
-              <Chip c="bg-[#FFF4EE] text-[#FF5400]"> 2x GP Ativo</Chip>
             </div>
           </div>
           <button

@@ -34,7 +34,7 @@ const BAN_MINI: MiniCategoryDef[] = [
     k: "fin",
     t: "Finalização próximo a cesta",
     n: [
-      ["flo", "Flooter"],
+      ["flo", "Floater"],
       ["be", "Bandeja esquerda"],
       ["bd", "Bandeja direita"],
       ["bre", "Bandeja reversa esquerda"],
@@ -162,8 +162,8 @@ export const THR = [70, 80, 90];
 
 export const PASS: [number, string][] = [
   [150, "Par de Meias da HEZI"],
-  [400, "???"],
-  [750, "???"],
+  [400, "Cupom 25% OFF"],
+  [750, "Camiseta Oficial HEZI"],
 ];
 
 export const nano = (n: number) => Math.round(50 + n * 2.45);

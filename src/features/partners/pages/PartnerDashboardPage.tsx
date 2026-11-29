@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   Award,
@@ -38,6 +38,7 @@ import type { CategoryCode, Partner, PartnerModality } from "../types";
 interface PartnerDashboardPageProps {
   currentUserId: number | null;
   isAdmin?: boolean;
+  initialPartnerId?: string | null;
   appContext?: AppContextProps;
   onBack?: () => void;
 }
@@ -47,6 +48,7 @@ type PartnerTab = "identidade" | "circuitos" | "inscricoes" | "sumula" | "turmas
 export function PartnerDashboardPage({
   currentUserId,
   isAdmin = false,
+  initialPartnerId = null,
   appContext,
   onBack,
 }: PartnerDashboardPageProps) {
@@ -98,7 +100,8 @@ export function PartnerDashboardPage({
   // Fonte única de parceiros: useHeziPlatform().partners (HeziPartner)
   const myPartners = useMemo<Partner[]>(() => {
     const activeHezi = heziPartners.filter((p) => p.active);
-    const scoped = isAdmin
+    const canManageAny = isAdmin || Boolean(currentUserObj?.isModerator);
+    const scoped = canManageAny
       ? activeHezi
       : activeHezi.filter((p) => currentUserObj?.managedPartnerId === p.id);
 
@@ -129,13 +132,18 @@ export function PartnerDashboardPage({
       });
     }
 
-    if (isAdmin) return legacyPartners;
+    if (canManageAny) return legacyPartners;
     return legacyPartners.filter(
       (p) => p.user_id === currentUserId || p.coach_user_id === currentUserId,
     );
   }, [heziPartners, legacyPartners, isAdmin, currentUserId, currentUserObj]);
 
-  const [selectedPartnerId, setSelectedPartnerId] = useState<string>("");
+  const [selectedPartnerId, setSelectedPartnerId] = useState<string>(initialPartnerId || "");
+  useEffect(() => {
+    if (initialPartnerId) {
+      setSelectedPartnerId(initialPartnerId);
+    }
+  }, [initialPartnerId]);
   const activePartner = useMemo(() => {
     if (selectedPartnerId) {
       const found = myPartners.find((p) => p.id === selectedPartnerId);
@@ -650,7 +658,7 @@ export function PartnerDashboardPage({
                 <div className="grid grid-cols-4 gap-1">
                   {[
                     { id: "circuitos" as const, label: "Etapas", icon: Trophy },
-                    { id: "inscricoes" as const, label: "Check-in", icon: UserCheck },
+                    { id: "inscricoes" as const, label: "Inscritos", icon: UserCheck },
                     { id: "sumula" as const, label: "Súmula", icon: ClipboardCheck },
                     { id: "identidade" as const, label: "Perfil", icon: Edit3 },
                   ].map((item) => {
@@ -677,7 +685,7 @@ export function PartnerDashboardPage({
           <div className="flex flex-wrap gap-1.5 bg-white border border-[#EAEBEF] rounded-2xl p-1.5">
             {[
               { id: "circuitos" as const, label: "Etapas", icon: Trophy },
-              { id: "inscricoes" as const, label: "Check-in", icon: UserCheck },
+              { id: "inscricoes" as const, label: "Inscritos", icon: UserCheck },
               { id: "sumula" as const, label: "Súmula", icon: ClipboardCheck },
               { id: "identidade" as const, label: "Perfil", icon: Edit3 },
             ].map((item) => {
