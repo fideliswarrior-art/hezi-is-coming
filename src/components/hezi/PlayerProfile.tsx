@@ -1773,17 +1773,24 @@ export function NotificacoesPlayerModal({
   const myId = S.me?.id;
   const {
     enrollmentRequests = [],
+    trainingCheckins = [],
+    trainingSlots = [],
     partners = [],
     approveClassEnrollment,
     rejectClassEnrollment,
+    confirmTrainingCheckin,
   } = usePartnerStore();
-  const managedPartnerIds = new Set(
-    partners
+  const managedPartnerIds = new Set([
+    ...partners
       .filter((p) => p.user_id === myId || p.coach_user_id === myId)
       .map((p) => p.id),
-  );
+    ...(S.me?.managedPartnerId ? [S.me.managedPartnerId] : []),
+  ]);
   const partnerIncomingRequests = enrollmentRequests.filter(
     (r) => r.status === "pendente" && managedPartnerIds.has(r.partner_id),
+  );
+  const partnerPendingCheckins = trainingCheckins.filter(
+    (c) => c.status === "pending" && managedPartnerIds.has(c.partner_id),
   );
   const myClassRequests = enrollmentRequests.filter((r) => r.user_id === myId);
   const myNotifs = S.notifications.filter(
@@ -1814,13 +1821,58 @@ export function NotificacoesPlayerModal({
 
         {myNotifs.length === 0 &&
         myClassRequests.length === 0 &&
-        partnerIncomingRequests.length === 0 ? (
+        partnerIncomingRequests.length === 0 &&
+        partnerPendingCheckins.length === 0 ? (
           <p className="text-xs text-[#6E7381] py-6 text-center">
             Você ainda não possui notificações. Convites de grupo na fila e
             confirmações de entrada aparecerão aqui com horário.
           </p>
         ) : (
           <div className="space-y-2.5">
+            {partnerPendingCheckins.map((chk) => {
+              const proj = partners.find((p) => p.id === chk.partner_id);
+              const student = S.users.find((u) => u.id === chk.user_id);
+              const slot = trainingSlots.find((sl) => sl.id === chk.slot_id);
+              return (
+                <div
+                  key={`pchk-${chk.id}`}
+                  className="bg-[#FFF4EE] border-2 border-[#FF5400]/40 rounded-2xl p-3.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold uppercase text-[#FF5400]">
+                      Check-in de Treino · {proj?.name || "Projeto"}
+                    </span>
+                    <span className="n text-[11px] font-bold text-[#6E7381]">
+                      {chk.session_date}
+                    </span>
+                  </div>
+                  <p className="text-xs font-semibold text-[#111317]">
+                    <strong>{student?.apelido || student?.nome || `Aluno #${chk.user_id}`}</strong> solicitou check-in
+                    {slot ? ` em ${slot.title} (${slot.start_time.slice(0, 5)})` : ""}.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const res = confirmTrainingCheckin({
+                        partner_id: chk.partner_id,
+                        user_id: chk.user_id,
+                        confirmed_by: myId || 0,
+                        slot_id: chk.slot_id,
+                        session_date: chk.session_date,
+                      });
+                      S.say(
+                        res.ok
+                          ? `Presença confirmada! +${res.gpAwarded} GP creditado.`
+                          : res.cappedReason || "Não foi possível confirmar.",
+                      );
+                    }}
+                    className="w-full py-2 rounded-xl bg-[#FF5400] hover:bg-[#e04b00] text-white text-xs font-extrabold uppercase transition"
+                  >
+                    Confirmar Presença (+GP)
+                  </button>
+                </div>
+              );
+            })}
             {partnerIncomingRequests.map((req) => {
               const proj = partners.find((p) => p.id === req.partner_id);
               return (

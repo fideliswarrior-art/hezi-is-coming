@@ -1912,23 +1912,47 @@ export function PartnerDashboardPage({
                                   </p>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                  <select
-                                    value={student.class_label || ""}
-                                    onChange={(e) =>
-                                      updUser(student.id, { class_label: e.target.value })
-                                    }
-                                    className="px-2.5 py-1.5 rounded-lg border border-[#EAEBEF] bg-white text-[11px] font-bold"
-                                  >
-                                    <option value="">Sem turma definida</option>
-                                    {slots.map((sl) => {
-                                      const label = `${["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][sl.weekday]} ${sl.start_time.slice(0, 5)} · ${sl.title}`;
-                                      return (
-                                        <option key={sl.id} value={label}>
-                                          {label}
-                                        </option>
-                                      );
-                                    })}
-                                  </select>
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {slots.length === 0 ? (
+                                      <span className="text-[10px] text-[#9CA3AF] font-semibold">Sem turmas</span>
+                                    ) : (
+                                      slots.map((sl) => {
+                                        const label = `${["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][sl.weekday]} ${sl.start_time.slice(0, 5)} · ${sl.title}`;
+                                        const currentIds = student.enrolledSlotIds || [];
+                                        const isEnrolled =
+                                          currentIds.includes(sl.id) ||
+                                          (currentIds.length === 0 && student.class_label === label);
+                                        return (
+                                          <button
+                                            key={sl.id}
+                                            type="button"
+                                            onClick={() => {
+                                              const nextIds = isEnrolled
+                                                ? currentIds.filter((id) => id !== sl.id)
+                                                : [...new Set([...currentIds, sl.id])];
+                                              const nextLabels = slots
+                                                .filter((s2) => nextIds.includes(s2.id))
+                                                .map(
+                                                  (s2) =>
+                                                    `${["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][s2.weekday]} ${s2.start_time.slice(0, 5)}`,
+                                                );
+                                              updUser(student.id, {
+                                                enrolledSlotIds: nextIds,
+                                                class_label: nextLabels.join(", "),
+                                              });
+                                            }}
+                                            className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border transition ${
+                                              isEnrolled
+                                                ? "bg-[#111317] text-white border-[#111317]"
+                                                : "bg-white text-[#6B7280] border-[#EAEBEF] hover:border-[#FF5500]"
+                                            }`}
+                                          >
+                                            {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][sl.weekday]} {sl.start_time.slice(0, 5)}
+                                          </button>
+                                        );
+                                      })
+                                    )}
+                                  </div>
                                   <select
                                     value={student.enrollment_status || "regular"}
                                     onChange={(e) =>

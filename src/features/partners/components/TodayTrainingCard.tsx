@@ -2,25 +2,58 @@ import { Calendar, CheckCircle2, Clock, MapPin } from "lucide-react";
 import type { HeziUser } from "@/lib/hezi/store";
 import { usePartnerStore } from "../services/partnerService";
 
+import { getSaoPauloParts } from "@/lib/hezi/dateUtils";
+
 export function TodayTrainingCard({ me }: { me: HeziUser | null }) {
   const { partners, trainingSlots = [], trainingCheckins = [], requestTrainingCheckin } =
     usePartnerStore();
 
-  if (!me || !me.base_partner_id) return null;
+  const partnerId = me?.basePartnerId || me?.base_partner_id;
+  if (!me || !partnerId) return null;
 
-  const partner = partners.find((p) => p.id === me.base_partner_id);
+  const partner = partners.find((p) => p.id === partnerId);
   if (!partner) return null;
 
-  const todayWeekday = new Date().getDay();
-  const todaySlot = trainingSlots.find(
-    (sl) => sl.partner_id === partner.id && sl.is_active && sl.weekday === todayWeekday,
-  );
-  if (!todaySlot) return null;
+  const now = new Date();
+  const sp = getSaoPauloParts(now);
+  const todayStr = sp.dateKey;
+  const spTimeParts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Sao_Paulo",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+  const spHour = Number(spTimeParts.find((p) => p.type === "hour")?.value || 0) % 24;
+  const spMinute = Number(spTimeParts.find((p) => p.type === "minute")?.value || 0);
+  const nowMinutes = spHour * 60 + spMinute;
+  const spWeekday = new Date(`${todayStr}T12:00:00Z`).getUTCDay();
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const toMinutes = (hhmm: string) => {
+    const [h, m] = hhmm.split(":").map(Number);
+    return (h || 0) * 60 + (m || 0);
+  };
+
+  const enrolledIds = me.enrolledSlotIds;
+  const todaySlots = trainingSlots.filter(
+    (sl) =>
+      sl.partner_id === partner.id &&
+      sl.is_active &&
+      sl.weekday === spWeekday &&
+      (!enrolledIds || enrolledIds.length === 0 || enrolledIds.includes(sl.id)),
+  );
+
   const checkin = trainingCheckins.find(
     (c) => c.partner_id === partner.id && c.user_id === me.id && c.session_date === todayStr,
   );
+
+  const todaySlot =
+    todaySlots.find((sl) => {
+      const startMin = toMinutes(sl.start_time);
+      const endMin = toMinutes(sl.end_time);
+      return nowMinutes >= startMin - 30 && nowMinutes <= endMin;
+    }) || (checkin ? todaySlots.find((sl) => sl.id === checkin.slot_id) || todaySlots[0] : undefined);
+
+  if (!todaySlot) return null;
 
   return (
     <div className="rounded-2xl border-2 border-[#FF5500] bg-white p-4 shadow-sm space-y-3">

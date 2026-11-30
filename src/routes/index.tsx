@@ -1000,16 +1000,21 @@ function HeziSuperApp() {
   );
   const partnerPendingNotifCount = usePartnerStore((s) => {
     if (!me && role !== "admin") return 0;
-    const managedIds = new Set(
-      role === "admin"
+    const managedIds = new Set([
+      ...(role === "admin"
         ? s.partners.map((p) => p.id)
         : s.partners
             .filter((p) => p.user_id === me?.id || p.coach_user_id === me?.id)
-            .map((p) => p.id),
-    );
-    return (s.enrollmentRequests || []).filter(
+            .map((p) => p.id)),
+      ...(me?.managedPartnerId ? [me.managedPartnerId] : []),
+    ]);
+    const enrollCount = (s.enrollmentRequests || []).filter(
       (r) => r.status === "pendente" && managedIds.has(r.partner_id),
     ).length;
+    const checkinCount = (s.trainingCheckins || []).filter(
+      (c) => c.status === "pending" && managedIds.has(c.partner_id),
+    ).length;
+    return enrollCount + checkinCount;
   });
 
   const myClassReqCount = usePartnerStore((s) =>

@@ -564,6 +564,7 @@ export interface HeziUser {
   base_partner_id?: string | null;
   enrollment_status?: "none" | "pending_approval" | "regular" | "pendente" | "cancelada" | "vencido";
   class_label?: string;
+  enrolledSlotIds?: string[];
   cpf?: string;
   cpfVerified?: boolean;
   gpHistory?: {
