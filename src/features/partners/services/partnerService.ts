@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { EnrollmentRequest, OvrEvaluation, PartnerApplication, PartnerTier, PartnerTrainingSlot, TrainingCheckin } from "../types";
 import { persist } from "zustand/middleware";
 import { isActiveSubscriber, useHeziPlatform } from "@/lib/hezi/store";
+import { getIsoWeekKey, getSaoPauloParts, isPreviousIsoWeek } from "@/lib/hezi/dateUtils";
 import { computeHomologationPreview } from "../utils/hpCalculator";
 import type {
   CategoryCode,
@@ -188,6 +189,10 @@ interface PartnerStoreState {
   }) => { ok: boolean; error?: string };
   approveClassEnrollment: (requestId: string) => { ok: boolean; error?: string };
   rejectClassEnrollment: (requestId: string) => void;
+  inviteStudentToPartner: (partnerId: string, userId: number) => { ok: boolean; error?: string };
+  acceptPartnerInvite: (userId: number) => { ok: boolean; error?: string };
+  rejectPartnerInvite: (userId: number) => void;
+  leavePartnerProject: (userId: number) => void;
 }
 
 export const usePartnerStore = create<PartnerStoreState>()(
@@ -706,17 +711,53 @@ export const usePartnerStore = create<PartnerStoreState>()(
           ),
         })),
 
-      updateTrainingSlot: (slotId, patch) =>
-        set((s) => ({
-          trainingSlots: (s.trainingSlots || []).map((sl) =>
-            sl.id === slotId ? { ...sl, ...patch } : sl,
-          ),
-        })),
+      updateTrainingSlot: (slotId, patch) => {
+        const current = (get().trainingSlots || []).find((sl) => sl.id === slotId);
+        if (!current) return;
+        const weekdays = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+        const oldLabel = `${weekdays[current.weekday]} ${current.start_time.slice(0, 5)} · ${current.title}`;
+        const updated: PartnerTrainingSlot = {
+          ...current,
+          ...patch,
+          title: patch.title !== undefined ? patch.title.trim() || current.title : current.title,
+        };
+        const newLabel = `${weekdays[updated.weekday]} ${updated.start_time.slice(0, 5)} · ${updated.title}`;
 
-      deleteTrainingSlot: (slotId) =>
+        set((s) => ({
+          trainingSlots: (s.trainingSlots || []).map((sl) => (sl.id === slotId ? updated : sl)),
+          enrollmentRequests: (s.enrollmentRequests || []).map((r) =>
+            r.slot_id === slotId ? { ...r, slot_title: newLabel } : r,
+          ),
+        }));
+
+        if (oldLabel !== newLabel) {
+          const platform = useHeziPlatform.getState();
+          for (const u of platform.users) {
+            if (u.base_partner_id === current.partner_id && u.class_label === oldLabel) {
+              platform.updUser(u.id, { class_label: newLabel });
+            }
+          }
+        }
+      },
+
+      deleteTrainingSlot: (slotId) => {
+        const current = (get().trainingSlots || []).find((sl) => sl.id === slotId);
         set((s) => ({
           trainingSlots: (s.trainingSlots || []).filter((sl) => sl.id !== slotId),
-        })),
+          enrollmentRequests: (s.enrollmentRequests || []).filter(
+            (r) => !(r.slot_id === slotId && r.status === "pendente"),
+          ),
+        }));
+        if (!current) return;
+        const weekdays = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+        const oldLabel = `${weekdays[current.weekday]} ${current.start_time.slice(0, 5)} · ${current.title}`;
+        const platform = useHeziPlatform.getState();
+        for (const u of platform.users) {
+          if (u.base_partner_id === current.partner_id && u.class_label === oldLabel) {
+            platform.updUser(u.id, { class_label: "" });
+          }
+        }
+      },
 
       deleteSubEvent: (subEventId) =>
         set((s) => {
@@ -763,9 +804,12 @@ export const usePartnerStore = create<PartnerStoreState>()(
       },
 
       confirmTrainingCheckin: ({ partner_id, user_id, confirmed_by, slot_id = null, session_date }) => {
-        const today = session_date || new Date().toISOString().slice(0, 10);
+        const { dateKey: todayKey } = getSaoPauloParts();
+        const today = session_date || todayKey;
+        const currentWeek = getIsoWeekKey();
         const platform = useHeziPlatform.getState();
         const student = platform.users.find((u) => u.id === user_id);
+        const partner = get().partners.find((p) => p.id === partner_id);
         const isRegular = student?.enrollment_status === "regular" || isActiveSubscriber(student);
         const nowIso = new Date().toISOString();
 
@@ -793,6 +837,16 @@ export const usePartnerStore = create<PartnerStoreState>()(
         if (confirmedTodayAnyPartner) {
           gpAwarded = 0;
           cappedReason = "Limite diário de GP de treino já atingido hoje (ofensiva mantida).";
+        }
+
+        // Ofensiva Global Semanal (ISO week em America/Sao_Paulo): máx +1/semana, reseta se pular > 1 semana
+        let nextOf = student?.of ?? 0;
+        if (student?.lastStreakWeek === currentWeek) {
+          if (!cappedReason) cappedReason = "Ofensiva da semana já garantida!";
+        } else if (isPreviousIsoWeek(student?.lastStreakWeek, currentWeek)) {
+          nextOf = (student?.of ?? 0) + 1;
+        } else {
+          nextOf = 1;
         }
 
         if (existing) {
@@ -838,6 +892,7 @@ export const usePartnerStore = create<PartnerStoreState>()(
                     date: new Date().toLocaleDateString("pt-BR"),
                     dateKey: today,
                     partnerId: partner_id,
+                    partnerName: partner?.name || targetHeziPartner?.name || "Projeto",
                     seasonId,
                     doubled: false,
                   },
@@ -845,7 +900,8 @@ export const usePartnerStore = create<PartnerStoreState>()(
                 ]
               : student.gpHistory;
           platform.updUser(student.id, {
-            of: confirmedTodayAnyPartner ? (student.of ?? 0) : (student.of ?? 0) + 1,
+            of: nextOf,
+            lastStreakWeek: currentWeek,
             gpHistory: nextHistory,
           });
         }
@@ -904,6 +960,11 @@ export const usePartnerStore = create<PartnerStoreState>()(
         set((s) => ({
           enrollmentRequests: [req, ...(s.enrollmentRequests || [])],
         }));
+        const platform = useHeziPlatform.getState();
+        const student = platform.users.find((u) => u.id === user_id);
+        if (student && !student.base_partner_id) {
+          platform.updUser(student.id, { enrollment_status: "pending_approval" });
+        }
         return { ok: true };
       },
 
@@ -936,6 +997,54 @@ export const usePartnerStore = create<PartnerStoreState>()(
             r.id === requestId ? { ...r, status: "recusado" } : r,
           ),
         })),
+
+      inviteStudentToPartner: (partnerId, userId) => {
+        const partner = get().partners.find((p) => p.id === partnerId);
+        if (!partner) return { ok: false, error: "Projeto parceiro não encontrado." };
+        const platform = useHeziPlatform.getState();
+        const student = platform.users.find((u) => u.id === userId);
+        if (!student) return { ok: false, error: "Usuário não encontrado." };
+        if (student.base_partner_id === partnerId && student.enrollment_status === "regular") {
+          return { ok: false, error: "Este atleta já faz parte do seu projeto." };
+        }
+        platform.updUser(student.id, {
+          pendingPartnerInvite: {
+            partnerId: partner.id,
+            partnerName: partner.name,
+            invitedAt: new Date().toISOString(),
+          },
+        });
+        return { ok: true };
+      },
+
+      acceptPartnerInvite: (userId) => {
+        const platform = useHeziPlatform.getState();
+        const student = platform.users.find((u) => u.id === userId);
+        if (!student?.pendingPartnerInvite) {
+          return { ok: false, error: "Nenhum convite pendente." };
+        }
+        const inv = student.pendingPartnerInvite;
+        platform.updUser(student.id, {
+          tipo: "aluno",
+          st: "ativo",
+          base_partner_id: inv.partnerId,
+          enrollment_status: "regular",
+          pendingPartnerInvite: null,
+        });
+        return { ok: true };
+      },
+
+      rejectPartnerInvite: (userId) => {
+        useHeziPlatform.getState().updUser(userId, { pendingPartnerInvite: null });
+      },
+
+      leavePartnerProject: (userId) => {
+        useHeziPlatform.getState().updUser(userId, {
+          base_partner_id: null,
+          enrollment_status: "none",
+          class_label: "",
+        });
+      },
     }),
     {
       name: "hezi-partners-v1",

@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { usePartnerStore } from "@/features/partners/services/partnerService";
+import { ActivityModal } from "@/features/partners/pages/ActivityModal";
+import { countTournamentsPlayed } from "@/features/partners/utils/tournamentStats";
 import { CATEGORY_LABELS, TIER_LABELS } from "@/features/partners/constants/hpTable";
 import type { CategoryCode } from "@/features/partners/types";
 import { useTeamStore } from "@/features/teams/services/teamService";
@@ -720,8 +722,20 @@ export function ProfileEditModal({
 export function RankingsPage({ S }: { S: AppContextProps }) {
   const u = S.me;
   const platformHpLedger = useHeziPlatform((st) => st.hpLedger || []);
-  const partnerList = usePartnerStore((s) => s.partners);
-  const { hpLedger: legacyHpLedger, subEvents, circuits, registrations, matches } = usePartnerStore();
+  const {
+    partners: partnerList,
+    hpLedger: legacyHpLedger,
+    subEvents,
+    circuits,
+    registrations,
+    matches,
+    registrations: allRegs = [],
+    matches: allMatches = [],
+    acceptPartnerInvite,
+    rejectPartnerInvite,
+    leavePartnerProject,
+  } = usePartnerStore();
+  const [activityOpen, setActivityOpen] = useState(false);
   const { teams, rosterMembers } = useTeamStore();
 
   const hpLedger = useMemo(() => {
@@ -834,24 +848,34 @@ export function RankingsPage({ S }: { S: AppContextProps }) {
 
           {matchedUser && (() => {
             const targetOvr = ovr(matchedUser.sub || baseSub);
+            const tournamentsCount = countTournamentsPlayed({
+              userId: matchedUser.id,
+              registrations,
+              matches,
+              hpLedger,
+            });
             const activeTeams = rosterMembers
               .filter((m) => m.user_id === matchedUser.id && m.is_active)
               .map((m) => teamById.get(m.team_id))
               .filter((t): t is NonNullable<typeof t> => Boolean(t));
             return (
               <div className="space-y-3 pt-2 border-t border-[#EAEBEF]">
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <div className="bg-[#F4F5F7] rounded-xl p-2.5 text-center">
                     <p className="text-[10px] font-extrabold uppercase text-[#6E7381]">Overall</p>
                     <p className="n font-extrabold text-lg text-[#111317]">{targetOvr}</p>
                   </div>
                   <div className="bg-[#F4F5F7] rounded-xl p-2.5 text-center">
-                    <p className="text-[10px] font-extrabold uppercase text-[#6E7381]">Grind Points</p>
-                    <p className="n font-extrabold text-lg text-[#10B981]">{matchedUser.gp ?? 0}</p>
+                    <p className="text-[10px] font-extrabold uppercase text-[#6E7381]">Torneios</p>
+                    <p className="n font-extrabold text-lg text-[#FF5400]">{tournamentsCount}</p>
                   </div>
                   <div className="bg-[#F4F5F7] rounded-xl p-2.5 text-center">
                     <p className="text-[10px] font-extrabold uppercase text-[#6E7381]">Ofensiva</p>
                     <p className="n font-extrabold text-lg text-[#111317]">{matchedUser.st === "ex_aluno" ? 0 : (matchedUser.of ?? 0)}</p>
+                  </div>
+                  <div className="bg-[#F4F5F7] rounded-xl p-2.5 text-center">
+                    <p className="text-[10px] font-extrabold uppercase text-[#6E7381]">GP Geral</p>
+                    <p className="n font-extrabold text-lg text-[#10B981]">{matchedUser.gp ?? 0}</p>
                   </div>
                 </div>
                 {activeTeams.length > 0 && (
@@ -1126,7 +1150,16 @@ export function Painel({
   initialSubTab?: "perfil" | "pass";
 }) {
   const u = S.me;
-  const partnerList = usePartnerStore((s) => s.partners);
+  const {
+    partners: partnerList,
+    registrations: allRegs = [],
+    matches: allMatches = [],
+    hpLedger: allLedger = [],
+    acceptPartnerInvite,
+    rejectPartnerInvite,
+    leavePartnerProject,
+  } = usePartnerStore();
+  const [activityOpen, setActivityOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [subTab, setSubTab] = useState<"perfil" | "pass">(initialSubTab);
   const [histSeasonFilter, setHistSeasonFilter] = useState<"current" | "all">("current");
@@ -1433,6 +1466,22 @@ export function Painel({
               {prtSchedule && (
                 <p className="text-xs font-bold text-[#FF5400]">{prtSchedule}</p>
               )}
+              {(() => {
+                const prtId = heziPrt?.id || legacyPrt?.id || u.basePartnerId || u.base_partner_id || "";
+                const projGp = prtId ? ((u.gpByPartner || {})[prtId] ?? 0) : 0;
+                const pct = Math.min(100, Math.round((projGp / 150) * 100));
+                return (
+                  <div className="bg-[#F8F9FA] border border-[#EAEBEF] rounded-xl p-3 space-y-1.5 mt-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-extrabold text-[#111317]">Hezi Pass · {prtName}</span>
+                      <span className="n font-black text-[#FF5400]">{projGp} GP</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-[#EAEBEF] overflow-hidden">
+                      <div className="h-full bg-[#FF5400] rounded-full transition-all" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })()}
               {!isRegular && (
                 <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-semibold">
                   Novas atualizações de OVR estão pausadas até a regularização, mas sua inscrição em torneios na aba EVENTOS segue 100% liberada.
@@ -1571,28 +1620,125 @@ export function Painel({
         </div>
       </div>
 
+      {/* Convite Pendente de Parceiro */}
+      {u.pendingPartnerInvite && (
+        <div className="bg-[#FFF4EE] border-2 border-[#FF5400] rounded-2xl p-4 space-y-2.5">
+          <p className="text-xs font-black uppercase text-[#FF5400]">
+            Convite Oficial de Projeto
+          </p>
+          <p className="text-xs font-semibold text-[#111317]">
+            <strong>{u.pendingPartnerInvite.partnerName}</strong> convidou você para fazer parte do projeto como aluno.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const res = acceptPartnerInvite(u.id);
+                S.say(res.ok ? `Você agora faz parte de ${u.pendingPartnerInvite?.partnerName}!` : res.error || "Erro");
+              }}
+              className="py-2 rounded-xl bg-[#10B981] text-white text-xs font-black uppercase"
+            >
+              Aceitar Convite
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                rejectPartnerInvite(u.id);
+                S.say("Convite recusado.");
+              }}
+              className="py-2 rounded-xl bg-white border border-[#EAEBEF] text-[#6E7381] text-xs font-black uppercase"
+            >
+              Recusar
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* HUD de Estatísticas */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <div className={C + " p-3.5"}>
+      <div className="grid grid-cols-3 gap-2.5">
+        <button
+          type="button"
+          onClick={() => setActivityOpen(true)}
+          className={C + " p-3.5 text-left hover:border-[#FF5400] transition"}
+        >
           <p className="text-[11px] font-semibold text-[#6E7381] flex items-center gap-1">
             <Flame className="w-3.5 h-3.5 text-[#FF5400]" />
-            Ofensiva Semanal
+            Ofensiva
           </p>
-          <p className="n font-bold text-2xl sm:text-3xl text-[#111317] mt-1">
+          <p className="n font-bold text-xl sm:text-2xl text-[#111317] mt-1">
             {u.of ?? 0}{" "}
-            <span className="text-xs sm:text-sm font-medium text-[#6E7381]">semanas</span>
+            <span className="text-[11px] font-medium text-[#6E7381]">sem</span>
           </p>
-        </div>
+          <p className="text-[10px] font-bold text-[#FF5400] mt-0.5">Ver calendário →</p>
+        </button>
         <div className={C + " p-3.5"}>
           <p className="text-[11px] font-semibold text-[#6E7381] flex items-center gap-1">
             <Trophy className="w-3.5 h-3.5 text-[#FF5400]" />
-            Overall (OVR)
+            Overall
           </p>
-          <p className="n font-bold text-2xl sm:text-3xl text-[#FF5400] mt-1">
-            {ovr(u.sub || baseSub)} <span className="text-xs sm:text-sm font-medium">OVR</span>
+          <p className="n font-bold text-xl sm:text-2xl text-[#FF5400] mt-1">
+            {ovr(u.sub || baseSub)} <span className="text-[11px] font-medium">OVR</span>
+          </p>
+        </div>
+        <div className={C + " p-3.5"}>
+          <p className="text-[11px] font-semibold text-[#6E7381]">
+            Torneios Disputados
+          </p>
+          <p className="n font-bold text-xl sm:text-2xl text-[#111317] mt-1">
+            {countTournamentsPlayed({
+              userId: u.id,
+              registrations: allRegs,
+              matches: allMatches,
+              hpLedger: allLedger,
+            })}
           </p>
         </div>
       </div>
+
+      {(() => {
+        const basePartner = u.base_partner_id
+          ? partnerList.find((p) => p.id === u.base_partner_id)
+          : null;
+        if (!basePartner) return null;
+        const projGp = (u.gpByPartner || {})[basePartner.id] ?? 0;
+        const pct = Math.min(100, Math.round((projGp / 150) * 100));
+        return (
+          <div className={C + " p-4 space-y-2"}>
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-extrabold text-[#111317]">
+                Hezi Pass · {basePartner.name}
+              </span>
+              <span className="n font-black text-[#FF5400]">{projGp} GP</span>
+            </div>
+            <div className="h-2 rounded-full bg-[#EAEBEF] overflow-hidden">
+              <div className="h-full bg-[#FF5400] rounded-full transition-all" style={{ width: `${pct}%` }} />
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-[#6E7381]">
+              <span>{basePartner.coach_display_name ? `Prof. ${basePartner.coach_display_name}` : basePartner.address || ""}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm(`Deseja sair do projeto ${basePartner.name}?`)) {
+                    leavePartnerProject(u.id);
+                    S.say(`Você saiu de ${basePartner.name}.`);
+                  }
+                }}
+                className="font-bold text-[#EF4444] hover:underline"
+              >
+                Sair do Projeto
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {activityOpen && (
+        <ActivityModal
+          user={u}
+          onClose={() => setActivityOpen(false)}
+          onShareFeedback={(m) => S.say(m)}
+        />
+      )}
 
       <Boletim u={u} />
 

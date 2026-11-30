@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { matchesExactUserQuery } from "@/lib/hezi/userSearch";
 import {
   ArrowLeft,
   Award,
@@ -121,6 +122,7 @@ export function PartnerDashboardPage({
     confirmTrainingCheckin,
     approveClassEnrollment,
     rejectClassEnrollment,
+    inviteStudentToPartner,
   } = usePartnerStore();
 
   const [tab, setTab] = useState<PartnerTab>("circuitos");
@@ -210,6 +212,7 @@ export function PartnerDashboardPage({
   // Turmas & Treinos
   const [slotTitle, setSlotTitle] = useState("Treino Fundamentos & Competição");
   const [slotWeekday, setSlotWeekday] = useState(2);
+  const [inviteQuery, setInviteQuery] = useState("");
   const [slotStart, setSlotStart] = useState("16:30");
   const [slotEnd, setSlotEnd] = useState("18:00");
 
@@ -1253,12 +1256,13 @@ export function PartnerDashboardPage({
                             <button
                               type="button"
                               onClick={() => {
-                                if (!window.confirm(`Excluir turma "${sl.title}"?`)) return;
+                                if (!window.confirm(`Excluir a turma "${sl.title}"? Os check-ins já confirmados no histórico serão mantidos.`)) return;
                                 deleteTrainingSlot(sl.id);
                                 const nextSlots = baseSlots.filter((item) => item.id !== sl.id);
                                 if (activeHeziPartner) {
                                   updPartner(activeHeziPartner.id, { trainingSlots: nextSlots });
                                 }
+                                if (isEditingSlot) setEditingSlotId(null);
                                 setFeedback({ ok: true, msg: `Turma "${sl.title}" excluída.` });
                               }}
                               className="p-1 rounded-lg text-red-600 hover:bg-red-50"
@@ -1274,6 +1278,7 @@ export function PartnerDashboardPage({
                               type="text"
                               value={editSlotTitle}
                               onChange={(e) => setEditSlotTitle(e.target.value)}
+                              placeholder="Nome da turma"
                               className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-[#EAEBEF] bg-white text-xs font-semibold"
                             />
                             <select
@@ -1336,7 +1341,7 @@ export function PartnerDashboardPage({
                 <div>
                   <h3 className="text-sm font-black uppercase">Presença de Hoje (Check-in Diário)</h3>
                   <p className="text-[11px] text-[#6B7280] mt-0.5">
-                    Sem teto semanal: todo treino confirmado credita GP no Passe do Projeto (1 check-in por sessão/dia) e registra no log mensal.
+                    Sem teto semanal: todo treino confirmado credita GP no Passe do Projeto (1 check-in por sessão/dia) e garante sua Ofensiva semanal.
                   </p>
                 </div>
                 <select
@@ -1776,6 +1781,69 @@ export function PartnerDashboardPage({
                   </div>
                 )}
 
+                {/* Convidar Aluno Existente */}
+                <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-black uppercase">
+                      + Convidar Aluno (Usuário já cadastrado)
+                    </h3>
+                  </div>
+                  <input
+                    value={inviteQuery}
+                    onChange={(e) => setInviteQuery(e.target.value)}
+                    placeholder="Digite o @username exato, e-mail completo ou WhatsApp (DDD + número)..."
+                    className="w-full px-3 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-semibold outline-none focus:border-[#FF5400]"
+                  />
+                  {inviteQuery.trim().length >= 2 && (
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                      {users
+                        .filter((cand) => {
+                          if (cand.base_partner_id === activePartner.id) return false;
+                          return matchesExactUserQuery(cand, inviteQuery);
+                        })
+                        .slice(0, 8)
+                        .map((cand) => {
+                          const alreadyInvited = cand.pendingPartnerInvite?.partnerId === activePartner.id;
+                          return (
+                            <div
+                              key={cand.id}
+                              className="p-2.5 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] flex items-center justify-between gap-2 text-xs"
+                            >
+                              <div>
+                                <p className="font-black text-[#111317]">
+                                  {cand.apelido || cand.nome}
+                                </p>
+                                <p className="text-[11px] text-[#6B7280]">
+                                  @{cand.username || "atleta"}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={alreadyInvited}
+                                onClick={() => {
+                                  const res = inviteStudentToPartner(activePartner.id, cand.id);
+                                  setFeedback({
+                                    ok: res.ok,
+                                    msg: res.ok
+                                      ? `Convite enviado para ${cand.apelido || cand.nome}! O usuário verá o card no Perfil para aceitar.`
+                                      : res.error || "Não foi possível enviar o convite.",
+                                  });
+                                }}
+                                className={`px-3 py-1.5 rounded-lg text-[11px] font-black uppercase transition ${
+                                  alreadyInvited
+                                    ? "bg-amber-100 text-amber-800 cursor-default"
+                                    : "bg-[#FF5400] hover:bg-[#E04800] text-white"
+                                }`}
+                              >
+                                {alreadyInvited ? "Convidado" : "Enviar Convite"}
+                              </button>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  )}
+                </div>
+
                 {/* CRM Unificado de Alunos do Projeto */}
                 <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-3">
                   <h3 className="text-sm font-black uppercase">
@@ -1860,21 +1928,25 @@ export function PartnerDashboardPage({
                                       );
                                     })}
                                   </select>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
+                                  <select
+                                    value={student.enrollment_status || "regular"}
+                                    onChange={(e) =>
                                       updUser(student.id, {
-                                        enrollment_status: isReg ? "pendente" : "regular",
+                                        enrollment_status: e.target.value as "regular" | "pendente" | "cancelada",
                                       })
                                     }
-                                    className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase ${
+                                    className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase border border-[#EAEBEF] outline-none ${
                                       isReg
                                         ? "bg-emerald-100 text-emerald-800"
-                                        : "bg-red-100 text-red-700"
+                                        : student.enrollment_status === "cancelada"
+                                          ? "bg-zinc-200 text-zinc-700"
+                                          : "bg-amber-100 text-amber-800"
                                     }`}
                                   >
-                                    {isReg ? "Regular" : "Pendente"}
-                                  </button>
+                                    <option value="regular">Regular</option>
+                                    <option value="pendente">Pendente</option>
+                                    <option value="cancelada">Matrícula Cancelada</option>
+                                  </select>
                                   {(!activeHeziPartner || activeHeziPartner.modules?.ovr) && (
                                     <button
                                       type="button"
