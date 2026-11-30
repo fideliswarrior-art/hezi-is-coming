@@ -74,9 +74,10 @@ export function PartnerDashboardPage({
   const [checkinBusyId, setCheckinBusyId] = useState<number | null>(null);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
-  const [eventCreateMode, setEventCreateMode] = useState<"pelada" | "torneio_unico" | "circuito">(
+  const [eventCreateMode, setEventCreateMode] = useState<"pelada" | "treino" | "torneio_unico" | "circuito">(
     "pelada",
   );
+  const [treinoRecurrenceDays, setTreinoRecurrenceDays] = useState<number[]>([]);
   const [peladaTitle, setPeladaTitle] = useState("");
   const [peladaDate, setPeladaDate] = useState("");
   const [peladaLocation, setPeladaLocation] = useState("");
@@ -2129,6 +2130,7 @@ export function PartnerDashboardPage({
                   {(
                     [
                       ["pelada", "Pelada / Racha"],
+                      ["treino", "Treino"],
                       ["torneio_unico", "Torneio Único"],
                       ["circuito", "Circuito"],
                     ] as const
@@ -2149,21 +2151,33 @@ export function PartnerDashboardPage({
                 </div>
               </div>
 
-              {eventCreateMode === "pelada" && (
+              {(eventCreateMode === "pelada" || eventCreateMode === "treino") && (
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
                     if (!peladaTitle.trim()) return;
+                    const isTreino = eventCreateMode === "treino";
+                    const dayNames = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+                    const recLabel =
+                      isTreino && treinoRecurrenceDays.length > 0
+                        ? `${treinoRecurrenceDays
+                            .slice()
+                            .sort((a, b) => a - b)
+                            .map((d) => dayNames[d])
+                            .join(", ")} · `
+                        : "";
                     const payload = {
                       id: editingPeladaId ?? undefined,
                       t: peladaTitle.trim(),
-                      tp: "Pelada",
-                      q: peladaDate.trim() || new Date().toLocaleDateString("pt-BR"),
+                      tp: isTreino ? "Treino" : "Pelada",
+                      q: `${recLabel}${peladaDate.trim() || new Date().toLocaleDateString("pt-BR")}`,
                       l: peladaLocation.trim() || activePartner.address || "Quadra do Projeto",
-                      r: `Pelada oficial · ${activePartner.name}`,
+                      r: isTreino
+                        ? `Treino oficial · ${activePartner.name}`
+                        : `Pelada oficial · ${activePartner.name}`,
                       partnerId: activePartner.id,
                       city: activePartner.city,
-                      courtMasterEnabled: peladaCourtMaster,
+                      courtMasterEnabled: isTreino ? false : peladaCourtMaster,
                     };
                     const resp = await fetch("/api/hezi/partner/events", {
                       method: "POST",
@@ -2394,7 +2408,7 @@ export function PartnerDashboardPage({
             {/* Peladas & Rachas do Bloco */}
             {(() => {
               const partnerPeladas = heziEvents.filter(
-                (ev) => ev.partnerId === activePartner.id && ev.tp === "Pelada",
+                (ev) => ev.partnerId === activePartner.id && (ev.tp === "Pelada" || ev.tp === "Treino"),
               );
               const eventHistory = (useHeziPlatform.getState().eventHistory || []).filter(
                 (h) => h.tp === "Pelada" && (!activePartner || h.l === activePartner.city || partnerPeladas.length >= 0),
