@@ -3567,13 +3567,33 @@ function ParceirosPanel({
         </Btn>
       </div>
 
-      {S.partners.length === 0 ? (
-        <div className={C + " p-6 text-center text-xs text-[#6E7381]"}>
-          Nenhum parceiro cadastrado ainda.
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {S.partners.map((p) => {
+      {(() => {
+        const legacyPartners = usePartnerStore.getState().partners || [];
+        const mergedPartners: HeziPartner[] = [
+          ...S.partners,
+          ...legacyPartners
+            .filter((lp) => !S.partners.some((sp) => sp.id === lp.id))
+            .map((lp): HeziPartner => ({
+              id: lp.id,
+              name: lp.name,
+              slug: lp.slug,
+              city: lp.city || "",
+              packageTier: "official_center",
+              active: true,
+              modules: { events: true, training: true, heziPass: true, ovr: true },
+              createdAt: Date.now(),
+            })),
+        ];
+        if (mergedPartners.length === 0) {
+          return (
+            <div className={C + " p-6 text-center text-xs text-[#6E7381]"}>
+              Nenhum parceiro cadastrado ainda.
+            </div>
+          );
+        }
+        return (
+          <div className="space-y-3">
+            {mergedPartners.map((p) => {
             const managers = S.users.filter((u) => u.managedPartnerId === p.id);
             const linkedAthletes = S.users.filter((u) => u.basePartnerId === p.id);
             const isEditing = editingPartnerId === p.id;
@@ -3769,8 +3789,9 @@ function ParceirosPanel({
               </div>
             );
           })}
-        </div>
-      )}
+          </div>
+        );
+      })()}
     </div>
   );
 }
