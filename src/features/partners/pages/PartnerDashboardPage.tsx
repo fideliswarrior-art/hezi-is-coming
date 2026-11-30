@@ -204,6 +204,7 @@ export function PartnerDashboardPage({
   const [editNeighborhood, setEditNeighborhood] = useState("");
   const [editCity, setEditCity] = useState("");
   const [editLat, setEditLat] = useState("");
+  const [editMapsText, setEditMapsText] = useState("");
   const [editLng, setEditLng] = useState("");
   const [editCoachName, setEditCoachName] = useState("");
   const [editSchedule, setEditSchedule] = useState("");
@@ -227,6 +228,11 @@ export function PartnerDashboardPage({
     setEditNeighborhood(activePartner.neighborhood || "");
     setEditCity(activePartner.city || "");
     setEditLat(activePartner.latitude != null ? String(activePartner.latitude) : "");
+    setEditMapsText(
+      activePartner.latitude != null && activePartner.longitude != null
+        ? `${activePartner.latitude}, ${activePartner.longitude}`
+        : "",
+    );
     setEditLng(activePartner.longitude != null ? String(activePartner.longitude) : "");
     setEditCoachName(activePartner.coach_display_name || "");
     setEditSchedule(activePartner.training_schedule_summary || "");
@@ -1044,9 +1050,11 @@ export function PartnerDashboardPage({
                 />
                 <input
                   type="text"
-                  value={editLat && editLng ? `${editLat}, ${editLng}` : ""}
+                  value={editMapsText}
                   onChange={(e) => {
-                    const val = e.target.value.trim();
+                    const raw = e.target.value;
+                    setEditMapsText(raw);
+                    const val = raw.trim();
                     const atMatch = val.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
                     const plainMatch = val.match(/^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/);
                     const m = atMatch || plainMatch;
