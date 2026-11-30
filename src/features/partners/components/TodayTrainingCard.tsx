@@ -1,18 +1,33 @@
 import { Calendar, CheckCircle2, Clock, MapPin } from "lucide-react";
-import type { HeziUser } from "@/lib/hezi/store";
+import { useHeziPlatform, type HeziUser } from "@/lib/hezi/store";
 import { usePartnerStore } from "../services/partnerService";
 
 import { getSaoPauloParts } from "@/lib/hezi/dateUtils";
 
 export function TodayTrainingCard({ me }: { me: HeziUser | null }) {
+  const heziPartners = useHeziPlatform((s) => s.partners);
   const { partners, trainingSlots = [], trainingCheckins = [], requestTrainingCheckin } =
     usePartnerStore();
 
   const partnerId = me?.basePartnerId || me?.base_partner_id;
   if (!me || !partnerId) return null;
 
-  const partner = partners.find((p) => p.id === partnerId);
-  if (!partner) return null;
+  const heziPartner = heziPartners.find((p) => p.id === partnerId);
+  const legacyPartner = partners.find((p) => p.id === partnerId);
+  const partnerName = heziPartner?.name || legacyPartner?.name;
+  if (!partnerName) return null;
+
+  const partnerAddress = heziPartner?.address || legacyPartner?.address || "Quadra do Projeto";
+  const partnerCoach = legacyPartner?.coach_display_name;
+
+  const effectiveSlots =
+    trainingSlots.filter((sl) => sl.partner_id === partnerId).length > 0
+      ? trainingSlots.filter((sl) => sl.partner_id === partnerId)
+      : (heziPartner?.trainingSlots || []).map((sl) => ({
+          ...sl,
+          partner_id: partnerId,
+          is_active: sl.is_active !== false,
+        }));
 
   const now = new Date();
   const sp = getSaoPauloParts(now);
@@ -34,16 +49,16 @@ export function TodayTrainingCard({ me }: { me: HeziUser | null }) {
   };
 
   const enrolledIds = me.enrolledSlotIds;
-  const todaySlots = trainingSlots.filter(
+  const todaySlots = effectiveSlots.filter(
     (sl) =>
-      sl.partner_id === partner.id &&
+      sl.partner_id === partnerId &&
       sl.is_active &&
       sl.weekday === spWeekday &&
       (!enrolledIds || enrolledIds.length === 0 || enrolledIds.includes(sl.id)),
   );
 
   const checkin = trainingCheckins.find(
-    (c) => c.partner_id === partner.id && c.user_id === me.id && c.session_date === todayStr,
+    (c) => c.partner_id === partnerId && c.user_id === me.id && c.session_date === todayStr,
   );
 
   const todaySlot =
@@ -60,7 +75,7 @@ export function TodayTrainingCard({ me }: { me: HeziUser | null }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 bg-[#FF5500] text-white text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full">
           <Calendar className="w-3 h-3" />
-          TREINO HOJE · {partner.name}
+          TREINO HOJE · {partnerName}
         </span>
         <span className="text-xs font-extrabold text-[#111317]">
           {todaySlot.start_time.slice(0, 5)} – {todaySlot.end_time.slice(0, 5)}
@@ -72,8 +87,8 @@ export function TodayTrainingCard({ me }: { me: HeziUser | null }) {
         <p className="flex items-center gap-1.5">
           <MapPin className="w-3.5 h-3.5 text-[#FF5500] shrink-0" />
           <span>
-            {partner.address || "Quadra do Projeto"}
-            {partner.coach_display_name ? ` · Prof. ${partner.coach_display_name}` : ""}
+            {partnerAddress}
+            {partnerCoach ? ` · Prof. ${partnerCoach}` : ""}
           </span>
         </p>
       </div>
@@ -83,7 +98,7 @@ export function TodayTrainingCard({ me }: { me: HeziUser | null }) {
           type="button"
           onClick={() =>
             requestTrainingCheckin({
-              partner_id: partner.id,
+              partner_id: partnerId,
               slot_id: todaySlot.id,
               user_id: me.id,
               session_date: todayStr,
