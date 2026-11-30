@@ -216,8 +216,15 @@ export function ActivityModal({ user, onClose, onShareFeedback }: ActivityModalP
             </div>
 
             <div className="space-y-1.5">
-              {calendarWeeks.map((week, wIdx) => (
-                <div key={wIdx} className="grid grid-cols-7 items-center gap-0">
+              {calendarWeeks.map((week, wIdx) => {
+                const weekCompleted = week.some((c) => c && trainedDateSet.has(c.dateKey));
+                return (
+                <div
+                  key={wIdx}
+                  className={`grid grid-cols-7 items-center gap-0 rounded-full ${
+                    weekCompleted ? "bg-[#FFF4EE] border border-[#FF5400]/20" : ""
+                  }`}
+                >
                   {week.map((cell, dIdx) => {
                     if (!cell) return <div key={`empty-${dIdx}`} className="h-9" />;
                     const trained = trainedDateSet.has(cell.dateKey);
@@ -259,7 +266,8 @@ export function ActivityModal({ user, onClose, onShareFeedback }: ActivityModalP
                     );
                   })}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

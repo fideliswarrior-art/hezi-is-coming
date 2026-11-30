@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { matchesExactUserQuery } from "@/lib/hezi/userSearch";
 import {
   ArrowLeft,
   Award,
@@ -1100,7 +1101,7 @@ export function PartnerDashboardPage({
                   <input
                     value={inviteQuery}
                     onChange={(e) => setInviteQuery(e.target.value)}
-                    placeholder="Buscar por @username, nome, e-mail ou WhatsApp..."
+                    placeholder="Digite o @username exato, e-mail completo ou WhatsApp (DDD + número)..."
                     className="w-full px-3 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-semibold outline-none focus:border-[#FF5400]"
                   />
                   {inviteQuery.trim().length >= 2 && (
@@ -1108,14 +1109,7 @@ export function PartnerDashboardPage({
                       {users
                         .filter((cand) => {
                           if (cand.base_partner_id === activePartner.id) return false;
-                          const q = inviteQuery.trim().toLowerCase().replace(/^@/, "");
-                          return (
-                            cand.nome.toLowerCase().includes(q) ||
-                            (cand.apelido || "").toLowerCase().includes(q) ||
-                            (cand.username || "").toLowerCase().includes(q) ||
-                            (cand.email || "").toLowerCase().includes(q) ||
-                            (cand.wpp || "").toLowerCase().includes(q)
-                          );
+                          return matchesExactUserQuery(cand, inviteQuery);
                         })
                         .slice(0, 8)
                         .map((cand) => {
@@ -1131,7 +1125,6 @@ export function PartnerDashboardPage({
                                 </p>
                                 <p className="text-[11px] text-[#6B7280]">
                                   @{cand.username || "atleta"}
-                                  {cand.email ? ` · ${cand.email}` : ""}
                                 </p>
                               </div>
                               <button

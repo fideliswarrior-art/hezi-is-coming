@@ -4,6 +4,7 @@ import {
   isChallengeModality,
   type PlacementBracketKey,
 } from "../constants/hpTable";
+import { hasPlayedWithoutWoOnly, isRegistrationCheckedInForUser } from "./tournamentStats";
 import type {
   HomologationPreviewResult,
   HomologationPreviewRow,
@@ -44,13 +45,7 @@ export function computeHomologationPreview(params: {
   const isChallenge = isChallengeModality(circuit.modality);
 
   const isRegCheckedIn = (reg: PartnerRegistration): boolean => {
-    if (reg.approval_status === "recusado" || reg.approval_status === "desclassificado") {
-      return false;
-    }
-    if (isTeamModality) {
-      return reg.checked_in || reg.roster_checkins.some((m) => m.checked_in);
-    }
-    return reg.checked_in;
+    return isRegistrationCheckedInForUser(reg);
   };
 
   const checkedInRegs = registrations.filter(isRegCheckedIn);
@@ -211,7 +206,7 @@ export function computeHomologationPreview(params: {
       note = isChallenge
         ? "Desafio especial (apenas Badge)"
         : "Chave < 4 inscritos (0 HP)";
-    } else if (st.lostByWo && !st.playedAnyMatch) {
+    } else if (!hasPlayedWithoutWoOnly(reg, matches)) {
       note = "W.O. sem jogo em quadra (0 HP)";
     } else {
       const p = reg.final_placement;

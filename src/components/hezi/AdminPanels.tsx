@@ -84,6 +84,7 @@ import {
 } from "@/lib/pelada/store";
 import { useRealtimeSync } from "@/lib/hezi/sync";
 import { getSaoPauloParts } from "@/lib/hezi/dateUtils";
+import { matchesExactUserQuery } from "@/lib/hezi/userSearch";
 import { CourtMasterOrganizer, useTick } from "@/routes/pelada";
 import { RadarHabilidades } from "@/components/hezi/RadarHabilidades";
 import { AssinantePage } from "@/components/hezi/AssinantePage";
@@ -165,28 +166,42 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
   // thirtyDaysAgoMs initialized above
   // partnerSubEventDateById initialized above
 
-  const al = S.users.filter((x) => {
-    if (x.st === "ex_aluno") return false;
-    if (filterPartnerId) {
-      const isRegularMember = x.base_partner_id === filterPartnerId && x.enrollment_status === "regular";
-      const hasRecentTrainingCheckin = trainingCheckins.some(
-        (c) =>
-          c.partner_id === filterPartnerId &&
-          c.user_id === x.id &&
-          c.status === "confirmed" &&
-          new Date(c.confirmed_at || c.session_date || c.created_at).getTime() >= thirtyDaysAgoMs,
-      );
-      const hasRecentEventCheckin = registrations.some(
-        (r) =>
-          Boolean(partnerSubEventDateById.get(r.sub_event_id)) &&
-          new Date(partnerSubEventDateById.get(r.sub_event_id) || 0).getTime() >= thirtyDaysAgoMs &&
-          ((r.user_id === x.id && r.checked_in) || (r.roster_checkins || []).some((rc) => rc.user_id === x.id && rc.checked_in))
-          // checked above
-      );
-      return isRegularMember || hasRecentTrainingCheckin || hasRecentEventCheckin;
-    }
-    return x.tipo === "aluno";
-  });
+  const [adHocQuery, setAdHocQuery] = useState("");
+  const [adHocUserId, setAdHocUserId] = useState<number | null>(null);
+  const adHocMatch =
+    filterPartnerId && adHocQuery.trim().length >= 2
+      ? S.users.find((x) => x.st !== "ex_aluno" && matchesExactUserQuery(x, adHocQuery))
+      : undefined;
+  const adHocSelected =
+    filterPartnerId && adHocUserId
+      ? S.users.find((x) => x.id === adHocUserId && x.st !== "ex_aluno")
+      : undefined;
+  const baseEligibleIds = new Set(
+    S.users
+      .filter((x) => {
+        if (x.st === "ex_aluno") return false;
+        if (filterPartnerId) {
+          const isRegularMember = x.base_partner_id === filterPartnerId && x.enrollment_status === "regular";
+          const hasRecentTrainingCheckin = trainingCheckins.some(
+            (c) =>
+              c.partner_id === filterPartnerId &&
+              c.user_id === x.id &&
+              c.status === "confirmed" &&
+              new Date(c.confirmed_at || c.session_date || c.created_at).getTime() >= thirtyDaysAgoMs,
+          );
+          const hasRecentEventCheckin = registrations.some(
+            (r) =>
+              Boolean(partnerSubEventDateById.get(r.sub_event_id)) &&
+              new Date(partnerSubEventDateById.get(r.sub_event_id) || 0).getTime() >= thirtyDaysAgoMs &&
+              ((r.user_id === x.id && r.checked_in) || (r.roster_checkins || []).some((rc) => rc.user_id === x.id && rc.checked_in)),
+          );
+          return isRegularMember || hasRecentTrainingCheckin || hasRecentEventCheckin;
+        }
+        return x.tipo === "aluno";
+      })
+      .map((x) => x.id),
+  );
+  const al = S.users.filter((x) => baseEligibleIds.has(x.id) || x.id === adHocSelected?.id);
 
   const getPartnerDraft = (target?: HeziUser) => {
     if (!target?.evalDraft?.r) return null;
@@ -198,6 +213,7 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
   const [expandedEvalId, setExpandedEvalId] = useState<string | null>(null);
   const ci = "Mensal";
   const u = al.find((x) => x.id === id) || al[0];
+  const isAdHocSelected = Boolean(filterPartnerId && u?.id && !baseEligibleIds.has(u.id));
   const uDraft = getPartnerDraft(u);
 
   const [r, setR] = useState<Record<NanoKey, number>>(() =>
@@ -316,7 +332,8 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
     });
 
     }
-    const partnerLabel = activePartner?.name || "Hezi Skills";
+    const basePartnerLabel = activePartner?.name || "Hezi Skills";
+    const partnerLabel = isAdHocSelected ? `${basePartnerLabel} · Avaliação Avulsa` : basePartnerLabel;
     const evalDate = new Date().toLocaleDateString("pt-BR");
     const newEvalEntry = {
       id: isWithin24hSamePartner && latestEval ? latestEval.id : `eval-${Date.now()}`,
@@ -380,10 +397,65 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
           {al.map((a) => (
             <option key={a.id} value={a.id}>
               {a.nome}{a.pos ? ` (${a.pos})` : ""} — OVR {ovr(a.sub || baseSub)}
-              {getPartnerDraft(a) ? " (Em andamento)" : ""}
+              {getPartnerDraft(a) ? " (Em andamento)" : ""}{!baseEligibleIds.has(a.id) ? " · Avaliação Avulsa" : ""}
             </option>
           ))}
         </select>
+
+        {filterPartnerId && (
+          <div className="pt-1 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#6E7381]">
+                Avaliação Avulsa / Combine (atleta externo)
+              </span>
+              {isAdHocSelected && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdHocUserId(null);
+                    setAdHocQuery("");
+                    if (al[0] && al[0].id !== u.id) selectStudent(al[0].id);
+                  }}
+                  className="text-[11px] font-bold text-[#EF4444] hover:underline"
+                >
+                  Limpar avulso
+                </button>
+              )}
+            </div>
+            <input
+              value={adHocQuery}
+              onChange={(e) => setAdHocQuery(e.target.value)}
+              placeholder="Busca exata: @username, e-mail completo ou WhatsApp (DDD + número)..."
+              className="w-full px-3 py-2 rounded-xl border border-[#EAEBEF] bg-[#F4F5F7] text-xs font-semibold outline-none focus:border-[#FF5400]"
+            />
+            {adHocMatch && adHocMatch.id !== u.id && (
+              <div className="p-2.5 rounded-xl bg-[#FFF4EE] border border-[#FF5400]/30 flex items-center justify-between gap-2 text-xs">
+                <div>
+                  <p className="font-extrabold text-[#111317]">{adHocMatch.apelido || adHocMatch.nome}</p>
+                  <p className="text-[11px] text-[#6E7381]">@{adHocMatch.username || "atleta"}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdHocUserId(adHocMatch.id);
+                    setId(adHocMatch.id);
+                    const draft = getPartnerDraft(adHocMatch);
+                    if (draft?.r) {
+                      setR({ ...(draft.r as Record<NanoKey, number>) });
+                      setNt(draft.nota || "");
+                    } else {
+                      setR(adHocMatch.r ? { ...adHocMatch.r } : mkR(adHocMatch.sub || baseSub));
+                      setNt("");
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#FF5400] text-white text-[11px] font-black uppercase"
+                >
+                  Selecionar Avulso
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {isWithin24hSamePartner && (
           <div className="bg-[#ECFDF5] border border-[#10B981]/40 rounded-xl p-3">
