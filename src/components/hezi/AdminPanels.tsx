@@ -3294,7 +3294,7 @@ function ParceirosPanel({
             type="month"
             value={billingMonth}
             onChange={(e) => setBillingMonth(e.target.value)}
-            className="bg-[#F4F5F7] rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
+            className="min-w-[170px] bg-[#F4F5F7] rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
           />
         </div>
         {billingSummary.length === 0 ? (
