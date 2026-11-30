@@ -2279,36 +2279,17 @@ export function PartnerDashboardPage({
                         Ativar Court Master (Fila + Placar + Cronômetro)
                       </label>
                     ) : (
-                      <div className="space-y-1 px-1">
-                        <p className="text-[10px] font-black uppercase text-[#6B7280]">
-                          Repetir toda semana (igual despertador)
-                        </p>
-                        <div className="flex flex-wrap gap-1">
-                          {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((d, idx) => {
-                            const active = treinoRecurrenceDays.includes(idx);
-                            return (
-                              <button
-                                key={d}
-                                type="button"
-                                onClick={() =>
-                                  setTreinoRecurrenceDays((prev) =>
-                                    prev.includes(idx)
-                                      ? prev.filter((x) => x !== idx)
-                                      : [...prev, idx],
-                                  )
-                                }
-                                className={`px-2 py-1 rounded-lg text-[10px] font-black border transition ${
-                                  active
-                                    ? "bg-[#FF5500] text-white border-[#FF5500]"
-                                    : "bg-[#F8F9FA] text-[#6B7280] border-[#EAEBEF]"
-                                }`}
-                              >
-                                {d}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
+                      <label className="flex items-center gap-2 text-xs font-bold text-[#111317] px-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={treinoRecurrenceDays.length > 0}
+                          onChange={(e) =>
+                            setTreinoRecurrenceDays(e.target.checked ? [new Date().getDay()] : [])
+                          }
+                          className="w-4 h-4 accent-[#FF5500]"
+                        />
+                        Repetir toda semana
+                      </label>
                     )}
                   </div>
                   <div className="flex gap-2">
