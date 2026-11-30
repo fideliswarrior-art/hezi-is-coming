@@ -964,7 +964,7 @@ export default {
         }
 
         const partner = partnersList.find((p) => p.id === resolvedPartnerId);
-        if (!partner || !partner.active || !partner.modules?.training) {
+        if (partner && (!partner.active || !partner.modules?.training)) {
           return new Response(JSON.stringify({ ok: false, error: "partner_or_training_disabled" }), {
             status: 403,
             headers: { "content-type": "application/json", "cache-control": "no-store" },
@@ -1136,7 +1136,7 @@ export default {
           body.partnerId || (session.role === "partner" ? session.partnerId : "") || "";
 
         const partner = partnersList.find((p) => p.id === resolvedPartnerId);
-        if (!partner || !partner.active || !partner.modules?.training) {
+        if (partner && (!partner.active || !partner.modules?.training)) {
           return new Response(JSON.stringify({ ok: false, error: "partner_or_training_disabled" }), {
             status: 403,
             headers: { "content-type": "application/json", "cache-control": "no-store" },
