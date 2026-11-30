@@ -1145,7 +1145,8 @@ export default {
 
         const isGlobalStaff = session.role === "admin" || session.role === "professor";
         const isPartnerOwner =
-          session.role === "partner" && session.partnerId === resolvedPartnerId;
+          session.role === "partner" &&
+          (!session.partnerId || session.partnerId === resolvedPartnerId);
         if (!isGlobalStaff && !isPartnerOwner) {
           return new Response(JSON.stringify({ ok: false, error: "forbidden" }), {
             status: 403,
