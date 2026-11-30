@@ -345,6 +345,13 @@ function HeziSuperApp() {
   const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
   const [selectedPartnerPanelId, setSelectedPartnerPanelId] = useState<string | null>(null);
   const [notifModalOpen, setNotifModalOpen] = useState(false);
+  const [notifSeenAt, setNotifSeenAt] = useState<number>(() => {
+    try {
+      return Number(localStorage.getItem("hezi_notif_seen_at") || "0") || 0;
+    } catch {
+      return 0;
+    }
+  });
   const [cad, setCad] = useState(false);
   const [pend, setPend] = useState<number | null>(null);
   const [verifyModalUserId, setVerifyModalUserId] = useState<number | null>(
@@ -1018,7 +1025,13 @@ function HeziSuperApp() {
   });
 
   const myClassReqCount = usePartnerStore((s) =>
-    me ? (s.enrollmentRequests || []).filter((r) => r.user_id === me.id).length : 0,
+    me
+      ? (s.enrollmentRequests || []).filter(
+          (r) =>
+            r.user_id === me.id &&
+            (r.status === "pendente" || new Date(r.created_at).getTime() > notifSeenAt),
+        ).length
+      : 0,
   );
 
   const pendingNotifCount = staff
@@ -1029,7 +1042,9 @@ function HeziSuperApp() {
       ? notifications.filter(
           (n) =>
             n.toUserId === me.id &&
-            (n.type === "group_invite" ? n.status === "pending" : true),
+            (n.type === "group_invite"
+              ? n.status === "pending"
+              : new Date(n.createdAt || 0).getTime() > notifSeenAt),
         ).length +
         myClassReqCount +
         partnerPendingNotifCount
@@ -1406,6 +1421,13 @@ function HeziSuperApp() {
                                   setStaffSubTab("nf");
                                   setTab("painel");
                                 } else {
+                                  const nowMs = Date.now();
+                                  setNotifSeenAt(nowMs);
+                                  try {
+                                    localStorage.setItem("hezi_notif_seen_at", String(nowMs));
+                                  } catch {
+                                    // ignore
+                                  }
                                   setNotifModalOpen(true);
                                 }
                               }}
