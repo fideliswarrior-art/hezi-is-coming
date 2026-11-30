@@ -1066,13 +1066,90 @@ export function RankingsPage({ S }: { S: AppContextProps }) {
       </div>
 
       {ranked.length === 0 ? (
-        <div className={C + " p-6 text-center space-y-1"}>
-          <p className="text-sm font-extrabold text-[#111317]">
-            Nenhum lançamento oficial nesta categoria/período
-          </p>
-          <p className="text-xs text-[#6E7381]">
-            Assim que uma etapa for homologada pela HEZI, os Hezi Points aparecerão aqui.
-          </p>
+        <div className="space-y-3">
+          <div className={C + " p-5 text-center space-y-1"}>
+            <p className="text-sm font-extrabold text-[#111317]">
+              Nenhum lançamento oficial de HP nesta categoria/período
+            </p>
+            <p className="text-xs text-[#6E7381]">
+              Assim que uma etapa for homologada pela HEZI, os Hezi Points aparecerão aqui.
+            </p>
+          </div>
+          {(() => {
+            const ovrRanked = [...S.users]
+              .filter((usr) => usr.st !== "ex_aluno")
+              .map((usr) => ({ usr, score: ovr(usr.sub || baseSub) }))
+              .sort((a, b) => b.score - a.score || (a.usr.nome || "").localeCompare(b.usr.nome || "", "pt-BR"))
+              .slice(0, 15);
+            if (ovrRanked.length === 0) return null;
+            return (
+              <div className={C + " p-4 space-y-2.5"}>
+                <div>
+                  <p className="text-sm font-extrabold text-[#111317]">
+                    Destaques Técnicos · OVR Oficial
+                  </p>
+                  <p className="text-[11px] text-[#6E7381]">
+                    Toque em qualquer atleta para ver o perfil público resumido
+                  </p>
+                </div>
+                <div className="space-y-1.5">
+                  {ovrRanked.map(({ usr, score }, idx) => {
+                    const isMe = u && usr.id === u.id;
+                    const nick = usr.apelido?.trim() || (usr.nome || "Atleta").split(" ")[0];
+                    const prtName = S.partners.find(
+                      (p) => p.id === (usr.basePartnerId || usr.base_partner_id),
+                    )?.name;
+                    return (
+                      <button
+                        key={usr.id}
+                        type="button"
+                        onClick={() =>
+                          setSelectedEntity({
+                            key: `ovr-${usr.id}`,
+                            user_id: usr.id,
+                            team_id: null,
+                            display_name: nick,
+                            total_hp: usr.hp ?? 0,
+                            titles_count: 0,
+                            best_single_stage_hp: 0,
+                            real_wins: 0,
+                            real_losses: 0,
+                            win_rate: 0,
+                            avg_point_diff: 0,
+                            stages_played: 0,
+                            entries: [],
+                          })
+                        }
+                        className={`w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl border transition hover:border-[#FF5400] ${
+                          isMe
+                            ? "bg-[#FFF4EE] border-[#FF5400]"
+                            : "bg-[#F4F5F7] border-transparent"
+                        }`}
+                      >
+                        <span className="w-7 text-center font-extrabold text-xs text-[#111317]">
+                          #{idx + 1}
+                        </span>
+                        <Av u={usr} s="w-8 h-8 text-[11px]" />
+                        <div className="flex-1 min-w-0">
+                          <p className="font-extrabold text-xs text-[#111317] truncate">
+                            {nick}
+                            {isMe && <span className="ml-1 text-[10px] text-[#FF5400]">(Você)</span>}
+                          </p>
+                          <p className="text-[10px] text-[#6E7381] truncate">
+                            {prtName || usr.pos || "Atleta HEZI"} · {usr.of ?? 0} sem.
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="n font-black text-sm text-[#FF5400]">{score}</p>
+                          <p className="text-[9px] font-extrabold uppercase text-[#6E7381]">OVR</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">

@@ -234,6 +234,108 @@ export function Home({ S }: { S: AppContextProps }) {
         </div>
       )}
 
+      {/* Próximos Eventos & Treinos (Padrão UTR / FIBA 3x3) */}
+      {(() => {
+        const rollingIds = new Set(rollingEvents.map((e) => e.id));
+        const upcomingEvents = S.evs.filter((ev) => !rollingIds.has(ev.id)).slice(0, 3);
+        if (upcomingEvents.length === 0) return null;
+        return (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h2 className="font-extrabold text-base text-[#111317]">
+                Próximos Eventos &amp; Treinos
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  S.setSelectedEventId(null);
+                  S.setTab("pelada");
+                }}
+                className="text-xs font-extrabold text-[#FF5400] hover:underline"
+              >
+                Ver todos →
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {upcomingEvents.map((ev) => {
+                const orgName = ev.partnerId
+                  ? S.partners.find((p) => p.id === ev.partnerId)?.name || "Parceiro"
+                  : "HEZI";
+                return (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    onClick={() => {
+                      S.setSelectedEventId(ev.id);
+                      S.setTab("pelada");
+                    }}
+                    className={
+                      C +
+                      " p-3.5 text-left space-y-1.5 hover:border-[#FF5400] transition active:scale-[0.99]"
+                    }
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-[10px] font-extrabold uppercase text-[#FF5400]">
+                        {ev.tp} · {orgName}
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F4F5F7] text-[#111317]">
+                        {ev.f.length} {ev.tp === "Treino" ? "na lista" : "na fila"}
+                      </span>
+                    </div>
+                    <p className="font-extrabold text-sm text-[#111317] truncate">{ev.t}</p>
+                    <p className="text-[11px] text-[#6E7381] truncate">
+                      {ev.q} · {ev.l}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Ecossistema HEZI: Rankings & Centros Oficiais */}
+      <div className="grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            S.setSelectedEventId(null);
+            S.setTab("rankings");
+          }}
+          className={
+            C +
+            " p-4 text-left space-y-1 hover:border-[#FF5400] transition active:scale-[0.99]"
+          }
+        >
+          <p className="text-[10px] font-extrabold uppercase text-[#FF5400]">
+            Ranking Oficial
+          </p>
+          <p className="font-extrabold text-sm text-[#111317]">
+            Hezi Points &amp; OVR
+          </p>
+          <p className="text-[11px] text-[#6E7381]">
+            Veja os líderes e perfis de atletas
+          </p>
+        </button>
+        <a
+          href="/treinos"
+          className={
+            C +
+            " p-4 text-left space-y-1 hover:border-[#FF5400] transition active:scale-[0.99] block"
+          }
+        >
+          <p className="text-[10px] font-extrabold uppercase text-[#FF5400]">
+            Centros Oficiais
+          </p>
+          <p className="font-extrabold text-sm text-[#111317]">
+            Onde Treinar
+          </p>
+          <p className="text-[11px] text-[#6E7381]">
+            Escolas, projetos e quadras parceiras
+          </p>
+        </a>
+      </div>
+
       {/* Drop 001 : Basic Collection — Apenas Hezi Shirt 001 com fotos reais anexadas */}
       <div>
         <Hd>Drop 001 : Basic Collection</Hd>
