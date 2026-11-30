@@ -2212,19 +2212,51 @@ export function PartnerDashboardPage({
                   className="space-y-2.5 pt-2 border-t border-[#EAEBEF]"
                 >
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {eventCreateMode === "treino" &&
+                      trainingSlots.filter((sl) => sl.partner_id === activePartner.id).length > 0 && (
+                        <select
+                          defaultValue=""
+                          onChange={(e) => {
+                            const sl = trainingSlots.find((s) => s.id === e.target.value);
+                            if (!sl) return;
+                            setPeladaTitle(sl.title);
+                            setPeladaDate(`${sl.start_time.slice(0, 5)} às ${sl.end_time.slice(0, 5)}`);
+                            setPeladaLocation(activePartner.address || "");
+                            setTreinoRecurrenceDays([sl.weekday]);
+                          }}
+                          className="sm:col-span-3 px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#FFF4EE] text-xs font-bold text-[#111317]"
+                        >
+                          <option value="">Puxar dados de uma Turma (opcional)...</option>
+                          {trainingSlots
+                            .filter((sl) => sl.partner_id === activePartner.id)
+                            .map((sl) => (
+                              <option key={sl.id} value={sl.id}>
+                                {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][sl.weekday]} {sl.start_time.slice(0, 5)} · {sl.title}
+                              </option>
+                            ))}
+                        </select>
+                      )}
                     <input
                       type="text"
                       required
                       value={peladaTitle}
                       onChange={(e) => setPeladaTitle(e.target.value)}
-                      placeholder="Nome da Pelada (ex: Racha de Sexta)"
+                      placeholder={
+                        eventCreateMode === "treino"
+                          ? "Nome do Treino (ex: Treino Fundamentos)"
+                          : "Nome da Pelada (ex: Racha de Sexta)"
+                      }
                       className="sm:col-span-2 px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-semibold"
                     />
                     <input
                       type="text"
                       value={peladaDate}
                       onChange={(e) => setPeladaDate(e.target.value)}
-                      placeholder="Dia / Horário (ex: Sexta 19h)"
+                      placeholder={
+                        eventCreateMode === "treino"
+                          ? "Horário (ex: 17:30 às 19:00)"
+                          : "Dia / Horário (ex: Sexta 19h)"
+                      }
                       className="px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
                     />
                   </div>
@@ -2236,22 +2268,59 @@ export function PartnerDashboardPage({
                       placeholder="Local / Quadra"
                       className="px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
                     />
-                    <label className="flex items-center gap-2 text-xs font-bold text-[#111317] px-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={peladaCourtMaster}
-                        onChange={(e) => setPeladaCourtMaster(e.target.checked)}
-                        className="w-4 h-4 accent-[#FF5500]"
-                      />
-                      Ativar Court Master (Fila + Placar + Cronômetro)
-                    </label>
+                    {eventCreateMode === "pelada" ? (
+                      <label className="flex items-center gap-2 text-xs font-bold text-[#111317] px-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={peladaCourtMaster}
+                          onChange={(e) => setPeladaCourtMaster(e.target.checked)}
+                          className="w-4 h-4 accent-[#FF5500]"
+                        />
+                        Ativar Court Master (Fila + Placar + Cronômetro)
+                      </label>
+                    ) : (
+                      <div className="space-y-1 px-1">
+                        <p className="text-[10px] font-black uppercase text-[#6B7280]">
+                          Repetir toda semana (igual despertador)
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((d, idx) => {
+                            const active = treinoRecurrenceDays.includes(idx);
+                            return (
+                              <button
+                                key={d}
+                                type="button"
+                                onClick={() =>
+                                  setTreinoRecurrenceDays((prev) =>
+                                    prev.includes(idx)
+                                      ? prev.filter((x) => x !== idx)
+                                      : [...prev, idx],
+                                  )
+                                }
+                                className={`px-2 py-1 rounded-lg text-[10px] font-black border transition ${
+                                  active
+                                    ? "bg-[#FF5500] text-white border-[#FF5500]"
+                                    : "bg-[#F8F9FA] text-[#6B7280] border-[#EAEBEF]"
+                                }`}
+                              >
+                                {d}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <div className="flex gap-2">
                     <button
                       type="submit"
                       className="px-4 py-2 rounded-xl bg-[#111317] text-white text-xs font-black uppercase"
                     >
-                      {editingPeladaId ? "Salvar Pelada" : "Publicar Pelada"}
+                      {editingPeladaId
+                        ? "Salvar Alterações"
+                        : eventCreateMode === "treino"
+                          ? "Publicar Treino"
+                          : "Publicar Pelada"}
                     </button>
                     {editingPeladaId && (
                       <button
