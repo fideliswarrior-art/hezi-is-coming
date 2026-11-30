@@ -1312,7 +1312,7 @@ function HeziSuperApp() {
                               <span className="text-sm"></span>
                               Times Oficiais
                             </button>
-                            {(me?.managedPartnerId || isPartnerOrCoach) && (
+                            {(me?.managedPartnerId || isPartnerOrCoach || role === "partner") && (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1342,9 +1342,8 @@ function HeziSuperApp() {
                                 GERENCIAR PARCEIROS
                               </button>
                             )}
-                                
 
-                            {staff && (
+                            {staff && role !== "partner" && (
                               <div className="space-y-1">
                                 <button
                                   type="button"
@@ -1357,9 +1356,7 @@ function HeziSuperApp() {
                                       ? "Moderador"
                                       : role === "admin"
                                         ? "Administrador"
-                                        : role === "partner"
-                                          ? `Parceiro · ${currentPartner?.name || "Painel"}`
-                                          : "Professor"}
+                                        : "Professor"}
                                   </span>
                                   {modMenuOpen ? (
                                     <ChevronUp className="w-3.5 h-3.5 text-[#9CA3AF]" />
@@ -1369,30 +1366,16 @@ function HeziSuperApp() {
                                 </button>
                                 {modMenuOpen && (
                                   <div className="pl-3 space-y-1">
-                                    {(role === "partner"
-                                      ? ([
-                                          ...(currentPartner?.modules.training
-                                            ? [["al", "⚡ Alunos & Treinos"] as [StaffSubTabKey, string]]
-                                            : []),
-                                          ...(currentPartner?.modules.events
-                                            ? [["ev", "📅 Eventos"] as [StaffSubTabKey, string]]
-                                            : []),
-                                          ...(currentPartner?.modules.ovr
-                                            ? [["av", "📊 Avaliar OVR"] as [StaffSubTabKey, string]]
-                                            : []),
-                                          ["nf", "🔔 Notificações"] as [StaffSubTabKey, string],
-                                        ] as [StaffSubTabKey, string][])
-                                      : ([
-                                          ["us", "🏀 Usuários"],
-                                          ["ev", "📅 Eventos"],
-                                          ...(role === "admin"
-                                            ? [
-                                                ["pa", "🏢 Parceiros"] as [StaffSubTabKey, string],
-                                                ["db", "🗄️ Banco de Dados"] as [StaffSubTabKey, string],
-                                              ]
-                                            : []),
-                                        ] as [StaffSubTabKey, string][])
-                                    ).map(([key, label]) => (
+                                    {([
+                                      ["us", "🏀 Usuários"],
+                                      ["ev", "📅 Eventos"],
+                                      ...(role === "admin"
+                                        ? [
+                                            ["pa", "🏢 Parceiros"] as [StaffSubTabKey, string],
+                                            ["db", "🗄️ Banco de Dados"] as [StaffSubTabKey, string],
+                                          ]
+                                        : []),
+                                    ] as [StaffSubTabKey, string][]).map(([key, label]) => (
                                       <button
                                         key={key}
                                         type="button"
@@ -1414,7 +1397,7 @@ function HeziSuperApp() {
                               type="button"
                               onClick={() => {
                                 setAccountMenuOpen(false);
-                                if (staff) {
+                                if (staff && role !== "partner") {
                                   setStaffSubTab("nf");
                                   setTab("painel");
                                 } else {
@@ -1513,6 +1496,10 @@ function HeziSuperApp() {
                   say(
                     "Login realizado! Confira as vantagens de ser assinante.",
                   );
+                } else if (loggedUser?.managedPartnerId) {
+                  setSelectedPartnerPanelId(loggedUser.managedPartnerId || null);
+                  setTab("partner_panel");
+                  say("Bem-vindo de volta!");
                 } else {
                   setTab("painel");
                   say("Bem-vindo de volta!");

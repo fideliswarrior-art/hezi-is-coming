@@ -605,7 +605,7 @@ export function Avaliar({
               Simulação em Tempo Real (EMA 70/30)
             </p>
             <p className="text-xs text-[#6E7381]">
-              Base fiel para pais e olheiros (sem inflação artificial)
+              Evolução gradual (máx. +5 OVR por ciclo mensal, sem inflação artificial)
             </p>
           </div>
           <div className="text-right">
@@ -930,7 +930,7 @@ export function Assinantes({ S }: { S: AppContextProps }) {
               : "bg-white border border-[#EAEBEF] text-[#6E7381]")
           }
         >
-           Avaliar Assinante
+           Avaliar Aluno
         </button>
       </div>
 
@@ -941,10 +941,10 @@ export function Assinantes({ S }: { S: AppContextProps }) {
       <div className={C + " p-3.5 flex items-center justify-between gap-2"}>
         <div>
           <p className="font-extrabold text-sm text-[#111317]">
-             Gestão Exclusiva de Assinantes ({assinantesList.length})
+             Gestão de Alunos ({assinantesList.length})
           </p>
           <p className="text-xs text-[#6E7381]">
-            Apenas assinantes Hezi Skills aparecem aqui. Usuários gerais ficam no
+            Alunos vinculados ao projeto aparecem aqui. Usuários gerais ficam no
             bloco &ldquo;Usuários&rdquo;.
           </p>
         </div>
@@ -956,7 +956,7 @@ export function Assinantes({ S }: { S: AppContextProps }) {
             Nenhum aluno cadastrado no momento
           </p>
           <p className="text-xs text-[#6E7381]">
-            Você pode converter um usuário comum em Assinante Assinante na aba
+            Você pode vincular um usuário existente na aba
             &ldquo;Usuários&rdquo;.
           </p>
         </div>
@@ -1080,7 +1080,7 @@ export function Assinantes({ S }: { S: AppContextProps }) {
       {u && (
         <div className={C + " p-4 space-y-3"}>
           <p className="font-extrabold text-sm text-[#111317]">
-            Lançar Grind Points (Assinante):{" "}
+            Lançar Grind Points (Aluno):{" "}
             <span className="text-[#FF5400]">{u.nome}</span>
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -3846,7 +3846,7 @@ export function Staff({
 
   return (
     <div className="p-4 space-y-4">
-      {isPartner && activePartner && (
+      {isPartner && activePartner && t !== "perfil" && (
         <div className={C + " p-3.5 flex flex-wrap items-center justify-between gap-2 border-l-4 border-l-[#FF5400]"}>
           <div>
             <p className="text-xs font-extrabold uppercase tracking-wider text-[#FF5400]">

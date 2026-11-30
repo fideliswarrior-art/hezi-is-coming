@@ -899,10 +899,17 @@ export const usePartnerStore = create<PartnerStoreState>()(
                   ...(student.gpHistory || []),
                 ]
               : student.gpHistory;
+          const seasonTotal = (nextHistory || [])
+            .filter((h) => (h.partnerId || "hezi") === partner_id && (h.seasonId || "2026-T1") === seasonId)
+            .reduce((acc, h) => acc + (Number(h.amount) || 0), 0);
           platform.updUser(student.id, {
             of: nextOf,
             lastStreakWeek: currentWeek,
             gpHistory: nextHistory,
+            gpByPartner: {
+              ...(student.gpByPartner || {}),
+              [partner_id]: Math.max(0, seasonTotal),
+            },
           });
         }
 

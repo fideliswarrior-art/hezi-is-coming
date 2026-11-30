@@ -1468,7 +1468,8 @@ export function Painel({
               )}
               {(() => {
                 const prtId = heziPrt?.id || legacyPrt?.id || u.basePartnerId || u.base_partner_id || "";
-                const projGp = prtId ? ((u.gpByPartner || {})[prtId] ?? 0) : 0;
+                const seasonId = heziPrt?.gpConfig?.seasonId || "2026-T1";
+                const projGp = prtId ? getUserSeasonGp(u, prtId, seasonId) : 0;
                 const pct = Math.min(100, Math.round((projGp / 150) * 100));
                 return (
                   <div className="bg-[#F8F9FA] border border-[#EAEBEF] rounded-xl p-3 space-y-1.5 mt-1">
@@ -1699,8 +1700,11 @@ export function Painel({
         const basePartner = u.base_partner_id
           ? partnerList.find((p) => p.id === u.base_partner_id)
           : null;
-        if (!basePartner) return null;
-        const projGp = (u.gpByPartner || {})[basePartner.id] ?? 0;
+        const alreadyRenderedAbove = Boolean(
+          u.basePartnerId || u.base_partner_id,
+        );
+        if (!basePartner || alreadyRenderedAbove) return null;
+        const projGp = getUserSeasonGp(u, basePartner.id);
         const pct = Math.min(100, Math.round((projGp / 150) * 100));
         return (
           <div className={C + " p-4 space-y-2"}>

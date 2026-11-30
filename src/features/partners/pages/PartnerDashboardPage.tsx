@@ -39,6 +39,7 @@ import { ImageUploadField } from "../../../components/hezi/ImageUploadField";
 import { useTeamStore } from "../../teams/services/teamService";
 import { CATEGORY_LABELS, MODALITY_LABELS, TIER_LABELS } from "../constants/hpTable";
 import { usePartnerStore } from "../services/partnerService";
+import { usePelada } from "../../../lib/pelada/store";
 import type { CategoryCode, Partner, PartnerModality } from "../types";
 
 interface PartnerDashboardPageProps {
@@ -2361,75 +2362,276 @@ export function PartnerDashboardPage({
               const partnerPeladas = heziEvents.filter(
                 (ev) => ev.partnerId === activePartner.id && ev.tp === "Pelada",
               );
-              if (partnerPeladas.length === 0) return null;
+              const eventHistory = (useHeziPlatform.getState().eventHistory || []).filter(
+                (h) => h.tp === "Pelada" && (!activePartner || h.l === activePartner.city || partnerPeladas.length >= 0),
+              );
+              if (partnerPeladas.length === 0 && eventHistory.length === 0) return null;
               return (
-                <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-2.5">
-                  <h2 className="text-sm font-black uppercase">Peladas &amp; Rachas ({partnerPeladas.length})</h2>
-                  {partnerPeladas.map((ev) => (
-                    <div
-                      key={ev.id}
-                      className="p-3.5 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] flex flex-wrap items-center justify-between gap-2 text-xs"
-                    >
-                      <div>
-                        <p className="font-black text-sm text-[#111317]">{ev.t}</p>
-                        <p className="text-[11px] text-[#6B7280]">
-                          {ev.q} · {ev.l} · {ev.f.length} na fila
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {ev.courtMasterEnabled && appContext && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              appContext.setSelectedEventId(ev.id);
-                              appContext.setTab("pelada");
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-[#FF5500] text-white text-[11px] font-black uppercase"
+                <>
+                  {partnerPeladas.length > 0 && (
+                    <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-2.5">
+                      <h2 className="text-sm font-black uppercase">Peladas &amp; Rachas ({partnerPeladas.length})</h2>
+                      {partnerPeladas.map((ev) => {
+                        const peladaStore = usePelada.getState();
+                        const maxTeamSize = peladaStore.getEventPelada(ev.id).gameFormat === "5x5" ? 5 : 3;
+                        return (
+                          <div
+                            key={ev.id}
+                            className="p-3.5 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] space-y-2.5 text-xs"
                           >
-                            Abrir Court Master
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEventCreateMode("pelada");
-                            setEditingPeladaId(ev.id);
-                            setPeladaTitle(ev.t);
-                            setPeladaDate(ev.q);
-                            setPeladaLocation(ev.l);
-                            setPeladaCourtMaster(Boolean(ev.courtMasterEnabled));
-                          }}
-                          className="px-2.5 py-1.5 rounded-lg bg-white border border-[#EAEBEF] text-[11px] font-black uppercase"
-                        >
-                          Editar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            if (!window.confirm(`Excluir pelada "${ev.t}"?`)) return;
-                            const resp = await fetch("/api/hezi/partner/events", {
-                              method: "POST",
-                              headers: { "content-type": "application/json" },
-                              body: JSON.stringify({ action: "delete", event: { id: ev.id } }),
-                            });
-                            const data = (await resp.json().catch(() => ({}))) as {
-                              ok?: boolean;
-                              evs?: HeziEventItem[];
-                            };
-                            if (resp.ok && data.ok && Array.isArray(data.evs)) {
-                              useHeziPlatform.setState({ evs: data.evs });
-                              setFeedback({ ok: true, msg: `Pelada "${ev.t}" excluída.` });
-                            }
-                          }}
-                          className="p-1.5 rounded-lg text-red-600 hover:bg-red-50"
-                          title="Excluir Pelada"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <div className="flex items-center gap-1.5">
+                                  <p className="font-black text-sm text-[#111317]">{ev.t}</p>
+                                  {ev.courtMasterEnabled && (
+                                    <span className="px-2 py-0.5 rounded-full bg-orange-100 text-[#FF5500] text-[10px] font-black uppercase">
+                                      Court Master
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-[#6B7280]">
+                                  {ev.q} · {ev.l} · {ev.f.length} na fila
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEventCreateMode("pelada");
+                                    setEditingPeladaId(ev.id);
+                                    setPeladaTitle(ev.t);
+                                    setPeladaDate(ev.q);
+                                    setPeladaLocation(ev.l);
+                                    setPeladaCourtMaster(Boolean(ev.courtMasterEnabled));
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-white border border-[#EAEBEF] text-[11px] font-black uppercase"
+                                >
+                                  Editar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    if (!window.confirm(`Excluir pelada "${ev.t}"?`)) return;
+                                    const resp = await fetch("/api/hezi/partner/events", {
+                                      method: "POST",
+                                      headers: { "content-type": "application/json" },
+                                      body: JSON.stringify({ action: "delete", event: { id: ev.id } }),
+                                    });
+                                    const data = (await resp.json().catch(() => ({}))) as {
+                                      ok?: boolean;
+                                      evs?: HeziEventItem[];
+                                    };
+                                    if (resp.ok && data.ok && Array.isArray(data.evs)) {
+                                      useHeziPlatform.setState({ evs: data.evs });
+                                      setFeedback({ ok: true, msg: `Pelada "${ev.t}" excluída.` });
+                                    }
+                                  }}
+                                  className="p-1.5 rounded-lg text-red-600 hover:bg-red-50"
+                                  title="Excluir Pelada"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const calledIds = ev.f.slice(0, maxTeamSize);
+                                  const calledUsers = calledIds
+                                    .map((uid) => users.find((u) => u.id === uid))
+                                    .filter(Boolean);
+                                  if (ev.courtMasterEnabled) {
+                                    peladaStore.setActiveEventId(ev.id);
+                                    calledUsers.forEach((u) => {
+                                      if (!u) return;
+                                      peladaStore.addPlayer(u.nome, {
+                                        role: u.tipo === "aluno" ? "aluno" : "convencional",
+                                        userId: String(u.id),
+                                        position: u.pos,
+                                      });
+                                    });
+                                  }
+                                  const nextF = ev.f.slice(maxTeamSize);
+                                  useHeziPlatform.setState({
+                                    evs: heziEvents.map((x) => (x.id === ev.id ? { ...x, f: nextF } : x)),
+                                  });
+                                  await fetch("/api/hezi/partner/events", {
+                                    method: "POST",
+                                    headers: { "content-type": "application/json" },
+                                    body: JSON.stringify({ action: "update", event: { id: ev.id, f: nextF } }),
+                                  }).catch(() => {});
+                                  setFeedback({
+                                    ok: true,
+                                    msg: calledUsers.length
+                                      ? `Em quadra: ${calledUsers.map((u) => u?.nome).join(", ")}`
+                                      : "Fila vazia no momento.",
+                                  });
+                                }}
+                                className="rounded-xl bg-[#111317] text-white text-[11px] font-black uppercase py-2.5 px-2"
+                              >
+                                Chamar próximo time ({maxTeamSize})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  useHeziPlatform.setState({
+                                    evs: heziEvents.map((x) => (x.id === ev.id ? { ...x, f: [] } : x)),
+                                  });
+                                  if (ev.courtMasterEnabled) {
+                                    peladaStore.setActiveEventId(ev.id);
+                                    peladaStore.resetNight();
+                                  }
+                                  await fetch("/api/hezi/partner/events", {
+                                    method: "POST",
+                                    headers: { "content-type": "application/json" },
+                                    body: JSON.stringify({ action: "update", event: { id: ev.id, f: [] } }),
+                                  }).catch(() => {});
+                                  setFeedback({ ok: true, msg: "Fila limpa com sucesso!" });
+                                }}
+                                className="rounded-xl bg-white border border-[#EAEBEF] text-[#111317] text-[11px] font-black uppercase py-2.5 px-2"
+                              >
+                                Limpar fila
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (
+                                    !window.confirm(
+                                      `Encerrar o evento "${ev.t}"? Todos os dados serão salvos no histórico e a fila/quadra será zerada.`,
+                                    )
+                                  ) {
+                                    return;
+                                  }
+                                  const evSnap = peladaStore.getEventPelada(ev.id);
+                                  const participantSet = new Set<string>();
+                                  if (ev.courtMasterEnabled) {
+                                    Object.values(evSnap.players).forEach((p) => {
+                                      if (p.name) participantSet.add(p.name);
+                                    });
+                                  }
+                                  [...(ev.f || []), ...(ev.rewardedUids || [])].forEach((uid) => {
+                                    const usr = users.find((u) => u.id === uid);
+                                    if (usr) participantSet.add((usr.apelido && usr.apelido.trim()) || usr.nome);
+                                  });
+                                  const teamRanking = ev.courtMasterEnabled
+                                    ? Object.values(evSnap.teamStats || {})
+                                        .map((ts) => ({
+                                          teamName: (ts as any).name || (ts as any).teamName || "Time",
+                                          wins: ts.wins,
+                                          games: ((ts as any).wins || 0) + ((ts as any).losses || 0),
+                                        }))
+                                        .sort((a, b) => b.wins - a.wins)
+                                    : [];
+                                  useHeziPlatform.getState().addEventHistory({
+                                    id: `hist-${ev.id}-${Date.now()}`,
+                                    eventId: ev.id,
+                                    title: ev.t,
+                                    tp: ev.tp,
+                                    q: ev.q,
+                                    l: ev.l,
+                                    endedAt: new Date().toISOString(),
+                                    participants: Array.from(participantSet),
+                                    teamRanking,
+                                    actionLog: ev.courtMasterEnabled
+                                      ? (evSnap.actionLog || []).map((a: any) =>
+                                          typeof a === "string" ? a : a.text || JSON.stringify(a),
+                                        )
+                                      : [],
+                                  });
+                                  if (ev.courtMasterEnabled) {
+                                    peladaStore.setActiveEventId(ev.id);
+                                    peladaStore.resetNight();
+                                  }
+                                  const resp = await fetch("/api/hezi/partner/events", {
+                                    method: "POST",
+                                    headers: { "content-type": "application/json" },
+                                    body: JSON.stringify({ action: "delete", event: { id: ev.id } }),
+                                  }).catch(() => null);
+                                  if (resp && resp.ok) {
+                                    const data = (await resp.json().catch(() => ({}))) as { evs?: HeziEventItem[] };
+                                    if (Array.isArray(data.evs)) useHeziPlatform.setState({ evs: data.evs });
+                                  } else {
+                                    useHeziPlatform.setState({ evs: heziEvents.filter((x) => x.id !== ev.id) });
+                                  }
+                                  setFeedback({ ok: true, msg: `Evento "${ev.t}" encerrado e salvo no histórico!` });
+                                }}
+                                className="col-span-2 rounded-xl bg-[#FF5500] hover:bg-[#e04b00] text-white text-[11px] font-black uppercase py-2.5 px-3"
+                              >
+                                Encerrar Evento e Salvar Histórico
+                              </button>
+                              {ev.courtMasterEnabled && appContext && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    appContext.setSelectedEventId(ev.id);
+                                    appContext.setTab("pelada");
+                                  }}
+                                  className="col-span-2 rounded-xl bg-[#111317] text-white text-[11px] font-black uppercase py-2.5 px-3"
+                                >
+                                  🏟️ Abrir Court Master deste Evento
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  ))}
-                </div>
+                  )}
+
+                  {eventHistory.length > 0 && (
+                    <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-2.5">
+                      <h2 className="text-sm font-black uppercase">Histórico de Eventos ({eventHistory.length})</h2>
+                      {eventHistory.slice(0, 6).map((h) => (
+                        <div key={h.id} className="p-3 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-black text-[#111317]">{h.title}</p>
+                              <p className="text-[11px] text-[#6B7280]">
+                                {h.tp} · {h.q} · {h.l}
+                              </p>
+                              <p className="text-[10px] text-[#9CA3AF]">
+                                Encerrado em {new Date(h.endedAt).toLocaleString("pt-BR")}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!window.confirm(`Excluir "${h.title}" do histórico?`)) return;
+                                useHeziPlatform.setState({
+                                  eventHistory: (useHeziPlatform.getState().eventHistory || []).filter(
+                                    (item) => item.id !== h.id,
+                                  ),
+                                });
+                              }}
+                              className="text-[11px] font-bold text-red-600 hover:underline"
+                            >
+                              Excluir
+                            </button>
+                          </div>
+                          {h.teamRanking.length > 0 && (
+                            <div className="bg-white border border-[#EAEBEF] rounded-lg p-2 space-y-1">
+                              <p className="text-[10px] font-black uppercase text-[#FF5500]">Times com mais vitórias</p>
+                              {h.teamRanking.slice(0, 5).map((t, idx) => (
+                                <div key={`${h.id}-${idx}`} className="flex justify-between text-[11px]">
+                                  <span className="font-bold text-[#111317]">{t.teamName}</span>
+                                  <span className="font-extrabold text-[#FF5500]">{t.wins}V ({t.games}J)</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {h.participants.length > 0 && (
+                            <p className="text-[11px] text-[#6B7280]">
+                              <span className="font-bold text-[#111317]">Participantes ({h.participants.length}): </span>
+                              {h.participants.join(", ")}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
               );
             })()}
 
@@ -2758,11 +2960,15 @@ export function PartnerDashboardPage({
                     onChange={(e) => setStageCircuitId(e.target.value)}
                     className="px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-bold"
                   >
-                    {partnerCircuits.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.title}
-                      </option>
-                    ))}
+                    {partnerCircuits.length === 0 ? (
+                      <option value="">Torneio / Circuito (criado automaticamente)</option>
+                    ) : (
+                      partnerCircuits.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.title}
+                        </option>
+                      ))
+                    )}
                   </select>
                   <input
                     type="text"
@@ -2792,23 +2998,27 @@ export function PartnerDashboardPage({
                     className="px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
                   />
                   <div>
-                    <label className="block text-[10px] font-bold text-[#6B7280] mb-0.5">Início</label>
+                    <label className="block text-[10px] font-bold uppercase text-[#6B7280] mb-1">
+                      Data e hora de início
+                    </label>
                     <input
                       type="datetime-local"
                       required
                       value={stageStart}
                       onChange={(e) => setStageStart(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
+                      className="w-full px-3 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-semibold"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold text-[#6B7280] mb-0.5">Fim</label>
+                    <label className="block text-[10px] font-bold uppercase text-[#6B7280] mb-1">
+                      Data e hora de término
+                    </label>
                     <input
                       type="datetime-local"
                       required
                       value={stageEnd}
                       onChange={(e) => setStageEnd(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
+                      className="w-full px-3 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-semibold"
                     />
                   </div>
                 </div>
