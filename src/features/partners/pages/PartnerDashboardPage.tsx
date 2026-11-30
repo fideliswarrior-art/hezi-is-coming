@@ -74,6 +74,9 @@ export function PartnerDashboardPage({
   const [checkinBusyId, setCheckinBusyId] = useState<number | null>(null);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
+  const [showCreateEvent, setShowCreateEvent] = useState(false);
+  const [showCreateSlot, setShowCreateSlot] = useState(false);
+  const [showCreateStage, setShowCreateStage] = useState(false);
   const [eventCreateMode, setEventCreateMode] = useState<"pelada" | "treino" | "torneio_unico" | "circuito">(
     "pelada",
   );
@@ -1173,54 +1176,68 @@ export function PartnerDashboardPage({
                 ];
                 syncPartnerToPlatform({ trainingSlots: nextSlots });
                 setSlotTitle("");
+                setShowCreateSlot(false);
                 setFeedback({ ok: true, msg: "Turma adicionada e sincronizada no projeto!" });
               }}
               className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-3"
             >
-              <h2 className="text-sm font-black uppercase">Minhas Turmas (100% Editável)</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                <input
-                  type="text"
-                  required
-                  value={slotTitle}
-                  onChange={(e) => setSlotTitle(e.target.value)}
-                  placeholder="Nome da Turma"
-                  className="sm:col-span-2 px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-semibold"
-                />
-                <select
-                  value={slotWeekday}
-                  onChange={(e) => setSlotWeekday(Number(e.target.value))}
-                  className="px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-bold"
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-black uppercase">Minhas Turmas ({baseSlots.length})</h2>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateSlot((v) => !v)}
+                  className="px-3 py-1.5 rounded-xl bg-[#FF5500] text-white text-[11px] font-black uppercase"
                 >
-                  {["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"].map(
-                    (d, idx) => (
-                      <option key={d} value={idx}>
-                        {d}
-                      </option>
-                    ),
-                  )}
-                </select>
-                <div className="flex gap-1.5">
-                  <input
-                    type="time"
-                    value={slotStart}
-                    onChange={(e) => setSlotStart(e.target.value)}
-                    className="flex-1 px-2 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-bold"
-                  />
-                  <input
-                    type="time"
-                    value={slotEnd}
-                    onChange={(e) => setSlotEnd(e.target.value)}
-                    className="flex-1 px-2 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-bold"
-                  />
-                </div>
+                  {showCreateSlot ? "Fechar" : "+ Nova Turma"}
+                </button>
               </div>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-[#FF5500] text-white text-xs font-black uppercase"
-              >
-                Adicionar Turma
-              </button>
+              {showCreateSlot && (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                    <input
+                      type="text"
+                      required
+                      value={slotTitle}
+                      onChange={(e) => setSlotTitle(e.target.value)}
+                      placeholder="Nome da Turma"
+                      className="sm:col-span-2 px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-semibold"
+                    />
+                    <select
+                      value={slotWeekday}
+                      onChange={(e) => setSlotWeekday(Number(e.target.value))}
+                      className="px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-bold"
+                    >
+                      {["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"].map(
+                        (d, idx) => (
+                          <option key={d} value={idx}>
+                            {d}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="time"
+                        value={slotStart}
+                        onChange={(e) => setSlotStart(e.target.value)}
+                        className="flex-1 px-2 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-bold"
+                      />
+                      <input
+                        type="time"
+                        value={slotEnd}
+                        onChange={(e) => setSlotEnd(e.target.value)}
+                        className="flex-1 px-2 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-bold"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-[#111317] text-white text-xs font-black uppercase"
+                  >
+                    Salvar Turma
+                  </button>
+                </>
+              )}
 
               {baseSlots.length > 0 && (
                 <div className="pt-2 border-t border-[#EAEBEF] space-y-2">
@@ -2139,34 +2156,56 @@ export function PartnerDashboardPage({
         {/* PILAR 1: EVENTOS & PELADAS */}
         {tab === "circuitos" && (
           <div className="space-y-4">
-            {/* + Novo Evento (3 formatos) */}
+            {/* + Novo Evento (recolhível para painel limpo beira de quadra) */}
             <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-black uppercase">+ Novo Evento no Bloco</h2>
-                <div className="flex gap-1.5">
-                  {(
-                    [
-                      ["pelada", "Pelada / Racha"],
-                      ["treino", "Treino"],
-                      ["torneio_unico", "Torneio Único"],
-                      ["circuito", "Circuito"],
-                    ] as const
-                  ).map(([mode, label]) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setEventCreateMode(mode)}
-                      className={`px-3 py-1.5 rounded-xl text-[11px] font-black uppercase transition ${
-                        eventCreateMode === mode
-                          ? "bg-[#FF5500] text-white"
-                          : "bg-[#F8F9FA] text-[#6B7280] border border-[#EAEBEF]"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-black uppercase">Eventos &amp; Peladas do Bloco</h2>
+                  <p className="text-[11px] text-[#6B7280]">
+                    Crie Peladas (com Court Master), Treinos, Torneios Únicos ou Circuitos
+                  </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (showCreateEvent || editingPeladaId !== null) {
+                      setShowCreateEvent(false);
+                      setEditingPeladaId(null);
+                    } else {
+                      setShowCreateEvent(true);
+                    }
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-[#FF5500] text-white text-[11px] font-black uppercase shrink-0"
+                >
+                  {showCreateEvent || editingPeladaId !== null ? "Fechar" : "+ Novo Evento"}
+                </button>
               </div>
+
+              {(showCreateEvent || editingPeladaId !== null) && (
+                <>
+                  <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[#EAEBEF]">
+                    {(
+                      [
+                        ["pelada", "Pelada / Racha"],
+                        ["treino", "Treino"],
+                        ["torneio_unico", "Torneio Único"],
+                        ["circuito", "Circuito"],
+                      ] as const
+                    ).map(([mode, label]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setEventCreateMode(mode)}
+                        className={`px-3 py-1.5 rounded-xl text-[11px] font-black uppercase transition ${
+                          eventCreateMode === mode
+                            ? "bg-[#111317] text-white"
+                            : "bg-[#F8F9FA] text-[#6B7280] border border-[#EAEBEF]"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
 
               {(eventCreateMode === "pelada" || eventCreateMode === "treino") && (
                 <form
@@ -2469,6 +2508,8 @@ export function PartnerDashboardPage({
                     Criar Torneio Único
                   </button>
                 </form>
+              )}
+                </>
               )}
             </div>
 
@@ -3156,8 +3197,19 @@ export function PartnerDashboardPage({
                 })}
               </div>
 
-              <form onSubmit={handleCreateStage} className="pt-3 border-t border-[#EAEBEF] space-y-3">
-                <p className="text-xs font-black uppercase text-[#FF5500]">+ Nova Etapa</p>
+              <div className="pt-3 border-t border-[#EAEBEF] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-black uppercase text-[#FF5500]">Adicionar Etapa</p>
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateStage((v) => !v)}
+                    className="px-3 py-1.5 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] text-[#111317] text-[11px] font-black uppercase"
+                  >
+                    {showCreateStage ? "Fechar" : "+ Nova Etapa"}
+                  </button>
+                </div>
+                {showCreateStage && (
+              <form onSubmit={handleCreateStage} className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <select
                     value={stageCircuitId || partnerCircuits[0]?.id || ""}
@@ -3254,6 +3306,8 @@ export function PartnerDashboardPage({
                   Publicar Etapa
                 </button>
               </form>
+                )}
+              </div>
             </div>
           </div>
         )}
