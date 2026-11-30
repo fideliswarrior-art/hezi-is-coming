@@ -1210,7 +1210,7 @@ export function Painel({
       <div className="p-3 sm:p-4 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-extrabold text-base text-[#111317]">
-             Hezi Pass · Progresso
+            Parceiros · Hezi Pass
           </h2>
           <button
             type="button"
@@ -1220,25 +1220,95 @@ export function Painel({
             ← Voltar ao Perfil
           </button>
         </div>
-        <Pass
-          u={u}
-          partners={S.partners}
-          selectedWalletId={passWalletId}
-          onSelectWallet={setPassWalletId}
-        />
+        {(() => {
+          const myPartnerIds = Array.from(
+            new Set([
+              ...(u.basePartnerId ? [u.basePartnerId] : []),
+              ...(u.base_partner_id ? [u.base_partner_id] : []),
+              ...Object.keys(u.gpByPartner || {}).filter((id) => id !== "hezi"),
+            ]),
+          );
+          const myProjects = S.partners.filter(
+            (p) => p.active && myPartnerIds.includes(p.id),
+          );
+          const selectedProject =
+            myProjects.find((p) => p.id === passWalletId) || myProjects[0];
+
+          if (myProjects.length === 0) {
+            return (
+              <div className={C + " p-6 text-center space-y-2"}>
+                <p className="font-extrabold text-sm text-[#111317]">
+                  Nenhum projeto parceiro vinculado
+                </p>
+                <p className="text-xs text-[#6E7381]">
+                  Quando você participar de um projeto parceiro, o Hezi Pass e o ranking de GP daquele projeto aparecerão aqui.
+                </p>
+              </div>
+            );
+          }
+
+          return (
+            <>
+              <div className={C + " p-3 space-y-2"}>
+                <p className="text-[10px] font-extrabold uppercase text-[#6E7381]">
+                  Projetos que você participa ({myProjects.length})
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {myProjects.map((proj) => {
+                    const active = selectedProject?.id === proj.id;
+                    const projGp = getUserSeasonGp(
+                      u,
+                      proj.id,
+                      proj.gpConfig?.seasonId || "2026-T1",
+                    );
+                    return (
+                      <button
+                        key={proj.id}
+                        type="button"
+                        onClick={() => setPassWalletId(proj.id)}
+                        className={`px-3 py-2 rounded-xl text-xs font-extrabold border transition flex items-center gap-2 ${
+                          active
+                            ? "bg-[#111317] text-white border-[#111317]"
+                            : "bg-[#F8F9FA] text-[#111317] border-[#EAEBEF] hover:border-[#FF5400]"
+                        }`}
+                      >
+                        <span>{proj.name}</span>
+                        <span className="text-[#FF5400]">{projGp} GP</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <Pass
+                u={u}
+                partners={S.partners}
+                selectedWalletId={selectedProject.id}
+                onSelectWallet={setPassWalletId}
+              />
+            </>
+          );
+        })()}
 
         {(() => {
+          const myPartnerIds = new Set([
+            ...(u.basePartnerId ? [u.basePartnerId] : []),
+            ...(u.base_partner_id ? [u.base_partner_id] : []),
+            ...Object.keys(u.gpByPartner || {}).filter((id) => id !== "hezi"),
+          ]);
+          const myProjects = S.partners.filter(
+            (p) => p.active && myPartnerIds.has(p.id),
+          );
           const activePassPartner =
-            passWalletId !== "hezi"
-              ? S.partners.find((p) => p.id === passWalletId && p.active && p.modules?.heziPass)
-              : undefined;
-          const rankWalletId = activePassPartner ? activePassPartner.id : "hezi";
-          const rankSeasonId = activePassPartner
-            ? activePassPartner.gpConfig?.seasonId || "2026-T1"
-            : globalPassConfig?.seasonId || "2026-T1";
-          const rankPool = activePassPartner
-            ? S.users.filter((x) => x.basePartnerId === activePassPartner.id)
-            : S.users;
+            myProjects.find((p) => p.id === passWalletId) || myProjects[0];
+          if (!activePassPartner) return null;
+          const rankWalletId = activePassPartner.id;
+          const rankSeasonId = activePassPartner.gpConfig?.seasonId || "2026-T1";
+          const rankPool = S.users.filter(
+            (x) =>
+              x.basePartnerId === activePassPartner.id ||
+              x.base_partner_id === activePassPartner.id,
+          );
 
           const grindRanked = [...rankPool].sort((a, b) => {
             const diff =
