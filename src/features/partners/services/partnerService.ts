@@ -268,6 +268,11 @@ interface PartnerStoreState {
     max_capacity?: number;
   }) => PartnerTrainingSlot;
   toggleTrainingSlot: (slotId: string) => void;
+  updateTrainingSlot: (
+    slotId: string,
+    patch: { title?: string; weekday?: number; start_time?: string; end_time?: string },
+  ) => void;
+  deleteTrainingSlot: (slotId: string) => void;
   requestTrainingCheckin: (input: {
     partner_id: string;
     slot_id: string | null;
@@ -847,6 +852,58 @@ export const usePartnerStore = create<PartnerStoreState>()(
             sl.id === slotId ? { ...sl, is_active: !sl.is_active } : sl,
           ),
         })),
+
+      updateTrainingSlot: (slotId, patch) => {
+        const current = (get().trainingSlots || []).find((sl) => sl.id === slotId);
+        if (!current) return;
+        const weekdays = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+        const oldLabel = `${weekdays[current.weekday]} ${current.start_time.slice(0, 5)} · ${current.title}`;
+        const updated: PartnerTrainingSlot = {
+          ...current,
+          title: patch.title !== undefined ? patch.title.trim() || current.title : current.title,
+          weekday: patch.weekday !== undefined ? patch.weekday : current.weekday,
+          start_time: patch.start_time !== undefined ? patch.start_time : current.start_time,
+          end_time: patch.end_time !== undefined ? patch.end_time : current.end_time,
+        };
+        const newLabel = `${weekdays[updated.weekday]} ${updated.start_time.slice(0, 5)} · ${updated.title}`;
+
+        set((s) => ({
+          trainingSlots: (s.trainingSlots || []).map((sl) => (sl.id === slotId ? updated : sl)),
+          enrollmentRequests: (s.enrollmentRequests || []).map((r) =>
+            r.slot_id === slotId ? { ...r, slot_title: newLabel } : r,
+          ),
+        }));
+
+        if (oldLabel !== newLabel) {
+          const platform = useHeziPlatform.getState();
+          for (const u of platform.users) {
+            if (u.base_partner_id === current.partner_id && u.class_label === oldLabel) {
+              platform.updUser(u.id, { class_label: newLabel });
+            }
+          }
+        }
+      },
+
+      deleteTrainingSlot: (slotId) => {
+        const current = (get().trainingSlots || []).find((sl) => sl.id === slotId);
+        if (!current) return;
+        const weekdays = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+        const oldLabel = `${weekdays[current.weekday]} ${current.start_time.slice(0, 5)} · ${current.title}`;
+
+        set((s) => ({
+          trainingSlots: (s.trainingSlots || []).filter((sl) => sl.id !== slotId),
+          enrollmentRequests: (s.enrollmentRequests || []).filter(
+            (r) => !(r.slot_id === slotId && r.status === "pendente"),
+          ),
+        }));
+
+        const platform = useHeziPlatform.getState();
+        for (const u of platform.users) {
+          if (u.base_partner_id === current.partner_id && u.class_label === oldLabel) {
+            platform.updUser(u.id, { class_label: "" });
+          }
+        }
+      },
 
       requestTrainingCheckin: ({ partner_id, slot_id, user_id, session_date }) => {
         const today = session_date || new Date().toISOString().slice(0, 10);

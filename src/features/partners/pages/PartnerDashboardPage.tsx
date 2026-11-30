@@ -70,6 +70,8 @@ export function PartnerDashboardPage({
     upsertPlayerStat,
     addTrainingSlot,
     toggleTrainingSlot,
+    updateTrainingSlot,
+    deleteTrainingSlot,
     confirmTrainingCheckin,
     approveClassEnrollment,
     rejectClassEnrollment,
@@ -116,6 +118,11 @@ export function PartnerDashboardPage({
   const [slotTitle, setSlotTitle] = useState("Treino Fundamentos & Competição");
   const [slotWeekday, setSlotWeekday] = useState(2);
   const [inviteQuery, setInviteQuery] = useState("");
+  const [editingSlotId, setEditingSlotId] = useState<string | null>(null);
+  const [editSlotTitle, setEditSlotTitle] = useState("");
+  const [editSlotWeekday, setEditSlotWeekday] = useState(2);
+  const [editSlotStart, setEditSlotStart] = useState("18:00");
+  const [editSlotEnd, setEditSlotEnd] = useState("19:30");
   const [slotStart, setSlotStart] = useState("16:30");
   const [slotEnd, setSlotEnd] = useState("18:00");
 
@@ -586,7 +593,7 @@ export function PartnerDashboardPage({
                 <div className="grid grid-cols-4 gap-1">
                   {[
                     { id: "circuitos" as const, label: "Etapas", icon: Trophy },
-                    { id: "inscricoes" as const, label: "Check-in", icon: UserCheck },
+                    { id: "inscricoes" as const, label: "Inscritos", icon: UserCheck },
                     { id: "sumula" as const, label: "Súmula", icon: ClipboardCheck },
                     { id: "identidade" as const, label: "Perfil", icon: Edit3 },
                   ].map((item) => {
@@ -613,7 +620,7 @@ export function PartnerDashboardPage({
           <div className="flex flex-wrap gap-1.5 bg-white border border-[#EAEBEF] rounded-2xl p-1.5">
             {[
               { id: "circuitos" as const, label: "Etapas", icon: Trophy },
-              { id: "inscricoes" as const, label: "Check-in", icon: UserCheck },
+              { id: "inscricoes" as const, label: "Inscritos", icon: UserCheck },
               { id: "sumula" as const, label: "Súmula", icon: ClipboardCheck },
               { id: "identidade" as const, label: "Perfil", icon: Edit3 },
             ].map((item) => {
@@ -857,40 +864,124 @@ export function PartnerDashboardPage({
                     .map((sl) => (
                       <div
                         key={sl.id}
-                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] text-xs"
+                        className="px-3 py-2.5 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] text-xs space-y-2"
                       >
-                        <span className="font-bold">
-                          {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][sl.weekday]} ·{" "}
-                          {sl.start_time}–{sl.end_time} · {sl.title}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const link = `${window.location.origin}/?turma=${activePartner.id}:${sl.id}`;
-                              void navigator.clipboard?.writeText(link);
-                              setFeedback({
-                                ok: true,
-                                msg: `Link da turma "${sl.title}" copiado! Envie para seus alunos solicitarem entrada.`,
-                              });
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#111317] text-white text-[10px] font-black uppercase"
-                          >
-                            <Link2 className="w-3 h-3" />
-                            Copiar Link
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => toggleTrainingSlot(sl.id)}
-                            className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase ${
-                              sl.is_active
-                                ? "bg-emerald-100 text-emerald-800"
-                                : "bg-gray-200 text-gray-600"
-                            }`}
-                          >
-                            {sl.is_active ? "Ativa" : "Pausada"}
-                          </button>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-bold">
+                            {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][sl.weekday]} ·{" "}
+                            {sl.start_time}–{sl.end_time} · {sl.title}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const link = `${window.location.origin}/?turma=${activePartner.id}:${sl.id}`;
+                                void navigator.clipboard?.writeText(link);
+                                setFeedback({
+                                  ok: true,
+                                  msg: `Link da turma "${sl.title}" copiado! Envie para seus alunos solicitarem entrada.`,
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#111317] text-white text-[10px] font-black uppercase"
+                            >
+                              <Link2 className="w-3 h-3" />
+                              Copiar Link
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleTrainingSlot(sl.id)}
+                              className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase ${
+                                sl.is_active
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : "bg-gray-200 text-gray-600"
+                              }`}
+                            >
+                              {sl.is_active ? "Ativa" : "Pausada"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (editingSlotId === sl.id) {
+                                  setEditingSlotId(null);
+                                } else {
+                                  setEditingSlotId(sl.id);
+                                  setEditSlotTitle(sl.title);
+                                  setEditSlotWeekday(sl.weekday);
+                                  setEditSlotStart(sl.start_time);
+                                  setEditSlotEnd(sl.end_time);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-white border border-[#EAEBEF] text-[#111317] text-[10px] font-black uppercase hover:border-[#FF5400] hover:text-[#FF5400] transition"
+                            >
+                              {editingSlotId === sl.id ? "Fechar" : "Editar"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!window.confirm(`Excluir a turma "${sl.title}"? Os check-ins já confirmados no histórico serão mantidos.`)) return;
+                                deleteTrainingSlot(sl.id);
+                                if (editingSlotId === sl.id) setEditingSlotId(null);
+                                setFeedback({ ok: true, msg: `Turma "${sl.title}" excluída.` });
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-red-50 text-red-600 border border-red-200 text-[10px] font-black uppercase hover:bg-red-100 transition"
+                            >
+                              Excluir
+                            </button>
+                          </div>
                         </div>
+
+                        {editingSlotId === sl.id && (
+                          <div className="pt-2 border-t border-[#EAEBEF] grid grid-cols-1 sm:grid-cols-6 gap-2 items-center">
+                            <input
+                              type="text"
+                              value={editSlotTitle}
+                              onChange={(e) => setEditSlotTitle(e.target.value)}
+                              placeholder="Nome da turma"
+                              className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-[#EAEBEF] bg-white text-xs font-semibold outline-none focus:border-[#FF5400]"
+                            />
+                            <select
+                              value={editSlotWeekday}
+                              onChange={(e) => setEditSlotWeekday(Number(e.target.value))}
+                              className="px-2.5 py-1.5 rounded-lg border border-[#EAEBEF] bg-white text-xs font-semibold outline-none"
+                            >
+                              <option value={1}>Segunda</option>
+                              <option value={2}>Terça</option>
+                              <option value={3}>Quarta</option>
+                              <option value={4}>Quinta</option>
+                              <option value={5}>Sexta</option>
+                              <option value={6}>Sábado</option>
+                              <option value={0}>Domingo</option>
+                            </select>
+                            <input
+                              type="time"
+                              value={editSlotStart}
+                              onChange={(e) => setEditSlotStart(e.target.value)}
+                              className="px-2.5 py-1.5 rounded-lg border border-[#EAEBEF] bg-white text-xs font-semibold outline-none"
+                            />
+                            <input
+                              type="time"
+                              value={editSlotEnd}
+                              onChange={(e) => setEditSlotEnd(e.target.value)}
+                              className="px-2.5 py-1.5 rounded-lg border border-[#EAEBEF] bg-white text-xs font-semibold outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateTrainingSlot(sl.id, {
+                                  title: editSlotTitle,
+                                  weekday: editSlotWeekday,
+                                  start_time: editSlotStart,
+                                  end_time: editSlotEnd,
+                                });
+                                setEditingSlotId(null);
+                                setFeedback({ ok: true, msg: "Turma atualizada!" });
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-[#FF5400] text-white text-[10px] font-black uppercase hover:bg-[#e04b00] transition"
+                            >
+                              Salvar
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ))}
                 </div>
@@ -901,7 +992,7 @@ export function PartnerDashboardPage({
               <div>
                 <h3 className="text-sm font-black uppercase">Presença de Hoje (Check-in Diário)</h3>
                 <p className="text-[11px] text-[#6B7280] mt-0.5">
-                  Regra anti-farm: máx. 1 crédito de GP Global por dia e 3/semana no Hezi Pass; a Ofensiva de Treino sobe normalmente a cada dia treinado.
+                  Sem teto semanal: cada treino confirmado credita GP no Hezi Pass deste projeto (1 check-in por dia) e garante sua Ofensiva semanal.
                 </p>
               </div>
               {users.filter((u) => u.base_partner_id === activePartner.id).length === 0 ? (

@@ -1031,7 +1031,10 @@ function HeziSuperApp() {
               {role !== "visitante" &&
                 !(me?.tipo === "aluno" && me?.st !== "ex_aluno") &&
                 role !== "admin" &&
-                role !== "professor" && (
+                role !== "professor" &&
+                role !== "partner" &&
+                !isPartnerOrCoach &&
+                !me?.isModerator && (
                   <>
                     <span className="text-white/40 select-none">|</span>
                     <button
