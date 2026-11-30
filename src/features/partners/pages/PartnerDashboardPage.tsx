@@ -360,10 +360,31 @@ export function PartnerDashboardPage({
   const isTeamModality =
     activeStageCircuit?.modality === "3x3" || activeStageCircuit?.modality === "5x5";
 
+  const syncPartnerToPlatform = (patch: Partial<HeziPartner>) => {
+    if (activeHeziPartner) {
+      updPartner(activeHeziPartner.id, patch);
+    } else {
+      useHeziPlatform.getState().addPartner({
+        id: activePartner.id,
+        name: patch.name || activePartner.name,
+        slug: activePartner.slug,
+        city: patch.city || activePartner.city || "",
+        packageTier: "official_center",
+        modules: { events: true, training: true, heziPass: true, ovr: true },
+        active: true,
+        createdAt: Date.now(),
+        ...patch,
+      });
+    }
+  };
+
   const handleSaveIdentity = (e: React.FormEvent) => {
     e.preventDefault();
+    const nextName = editName.trim() || activePartner.name;
+    const nextLat = editLat.trim() ? Number(editLat) : null;
+    const nextLng = editLng.trim() ? Number(editLng) : null;
     updatePartner(activePartner.id, {
-      name: editName.trim() || activePartner.name,
+      name: nextName,
       bio: editBio,
       instagram: editInsta,
       logo_url: editLogo,
@@ -371,25 +392,29 @@ export function PartnerDashboardPage({
       address: editAddress.trim(),
       neighborhood: editNeighborhood.trim(),
       city: editCity.trim(),
-      latitude: editLat.trim() ? Number(editLat) : null,
-      longitude: editLng.trim() ? Number(editLng) : null,
+      latitude: nextLat,
+      longitude: nextLng,
       coach_display_name: editCoachName.trim(),
       training_schedule_summary: editSchedule.trim(),
       whatsapp_contact: editWpp.trim(),
     });
-    if (activeHeziPartner) {
-      updPartner(activeHeziPartner.id, {
-        name: editName.trim() || activeHeziPartner.name,
-        city: editCity.trim() || activeHeziPartner.city,
-        address: editAddress.trim(),
-        neighborhood: editNeighborhood.trim(),
-        latitude: editLat.trim() ? Number(editLat) : null,
-        longitude: editLng.trim() ? Number(editLng) : null,
-        trainingScheduleSummary: editSchedule.trim(),
-        whatsappContact: editWpp.trim(),
-      });
-    }
-    setFeedback({ ok: true, msg: "Identidade do parceiro atualizada!" });
+    syncPartnerToPlatform({
+      name: nextName,
+      bio: editBio,
+      instagram: editInsta,
+      logoUrl: editLogo,
+      bannerUrl: editBanner,
+      city: editCity.trim() || activeHeziPartner?.city || "",
+      address: editAddress.trim(),
+      neighborhood: editNeighborhood.trim(),
+      mapsUrl: editMapsText.trim(),
+      latitude: nextLat,
+      longitude: nextLng,
+      coachDisplayName: editCoachName.trim(),
+      trainingScheduleSummary: editSchedule.trim(),
+      whatsappContact: editWpp.trim(),
+    });
+    setFeedback({ ok: true, msg: "Identidade do parceiro salva e sincronizada no servidor!" });
   };
 
   const handleCreateCircuit = (e: React.FormEvent) => {
@@ -1146,9 +1171,7 @@ export function PartnerDashboardPage({
                   },
                   ...baseSlots,
                 ];
-                if (activeHeziPartner) {
-                  updPartner(activeHeziPartner.id, { trainingSlots: nextSlots });
-                }
+                syncPartnerToPlatform({ trainingSlots: nextSlots });
                 setSlotTitle("");
                 setFeedback({ ok: true, msg: "Turma adicionada e sincronizada no projeto!" });
               }}
@@ -1253,9 +1276,7 @@ export function PartnerDashboardPage({
                                 const nextSlots = baseSlots.map((item) =>
                                   item.id === sl.id ? { ...item, is_active: !item.is_active } : item,
                                 );
-                                if (activeHeziPartner) {
-                                  updPartner(activeHeziPartner.id, { trainingSlots: nextSlots });
-                                }
+                                syncPartnerToPlatform({ trainingSlots: nextSlots });
                               }}
                               className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase ${
                                 sl.is_active
@@ -1271,9 +1292,7 @@ export function PartnerDashboardPage({
                                 if (!window.confirm(`Excluir a turma "${sl.title}"? Os check-ins já confirmados no histórico serão mantidos.`)) return;
                                 deleteTrainingSlot(sl.id);
                                 const nextSlots = baseSlots.filter((item) => item.id !== sl.id);
-                                if (activeHeziPartner) {
-                                  updPartner(activeHeziPartner.id, { trainingSlots: nextSlots });
-                                }
+                                syncPartnerToPlatform({ trainingSlots: nextSlots });
                                 if (isEditingSlot) setEditingSlotId(null);
                                 setFeedback({ ok: true, msg: `Turma "${sl.title}" excluída.` });
                               }}
@@ -1329,9 +1348,7 @@ export function PartnerDashboardPage({
                                 const nextSlots = baseSlots.map((item) =>
                                   item.id === sl.id ? { ...item, ...patch } : item,
                                 );
-                                if (activeHeziPartner) {
-                                  updPartner(activeHeziPartner.id, { trainingSlots: nextSlots });
-                                }
+                                syncPartnerToPlatform({ trainingSlots: nextSlots });
                                 setEditingSlotId(null);
                                 setFeedback({ ok: true, msg: "Turma atualizada!" });
                               }}

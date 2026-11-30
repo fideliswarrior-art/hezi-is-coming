@@ -1,6 +1,6 @@
 # ROADMAP.md — Tarefas Atômicas HEZI FAM
 
-> Trabalhar **1 item por vez**, sempre após Auditoria rápida dos arquivos envolvidos e validação com `npx tsc --noEmit && npm run build && VERCEL=1 npm run build`.
+> Trabalhar **1 item por vez**, sempre após Auditoria crítica (Regra 5 do `AGENTS.md`) e validação com `npx tsc --noEmit && npm run build && VERCEL=1 npm run build`.
 
 ## Concluído Recentemente
 - [x] Unificação do menu e redirecionamento para o Painel do Parceiro em 4 Pilares.
@@ -10,7 +10,8 @@
 - [x] Contador de `Notificações` zerando ao visualizar notificações informativas (`notifSeenAt`).
 - [x] Campo de link do Google Maps liberado para digitação e colagem livre.
 
-## Próximos Passos (Prioridade até Janeiro)
-1. **Unificação definitiva `S.partners` ↔ `usePartnerStore.partners`**: Garantir que todo parceiro criado ou editado no Painel do Parceiro ou Admin sincronize `address`, `coach_display_name` e `trainingSlots` no Supabase sem depender de `localStorage`.
-2. **Fluxo completo de Torneios (Inscrição → Súmula → Homologação HP)**: Testar ponta a ponta 1x1, 3x3 e 5x5 garantindo que `/rankings` exiba os Hezi Points homologados.
-3. **Polimento de UX Mobile (Beira de Quadra)**: Revisar espaçamentos, estados vazios e feedbacks de erro em todas as telas principais.
+## Plano Cirúrgico para o MVP Perfeito (Padrão UTR / FIBA 3x3 — até Janeiro)
+- [x] **Etapa 1 — Unificação 100% Supabase (Parceiros, Endereço e Turmas):** Garantir que toda edição de identidade, endereço/Maps, professor e `trainingSlots` no Painel do Parceiro faça upsert automático em `useHeziPlatform.partners` (sincronizado no Supabase), refletindo instantaneamente em `/treinos`, `Admin > Parceiros` e `TodayTrainingCard` em qualquer aparelho.
+- [ ] **Etapa 2 — Painel do Parceiro "Beira de Quadra" (Padrão Clube Profissional):** Recolher formulários de criação (`+ Novo Evento`, `+ Nova Turma`, `+ Nova Etapa`) em botões que abrem sob demanda, deixando a tela limpa com foco no que está ativo hoje.
+- [ ] **Etapa 3 — Home & Descoberta Padrão UTR/FIBA:** Reordenar a Home (Resumo do Atleta / Proposta → Próximos Eventos & Treinos → Destaques de Ranking / Centros Oficiais → Loja compacta) e permitir abrir perfil público resumido ao clicar em atletas no Ranking.
+- [ ] **Etapa 4 — Teste Ponta a Ponta do Ciclo Competitivo (FIBA 3x3):** Validar Criar Torneio → Inscrever Atleta/Time → Súmula → Homologar → Exibir Hezi Points (HP) no `/rankings`.

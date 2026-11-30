@@ -26,7 +26,7 @@ export function TreinosPage() {
   const [selectedMapPartnerId, setSelectedMapPartnerId] = useState<string | null>(null);
 
   const qualifiedPartners = useMemo<(Partner & { hasOvr?: boolean; hasTraining?: boolean })[]>(() => {
-    return heziPartners
+    const fromHezi = heziPartners
       .filter((hp) => hp.active && (hp.modules?.training === true || hp.modules?.ovr === true))
       .map((hp) => {
         const legacy = legacyPartners.find((lp) => lp.id === hp.id);
@@ -36,10 +36,11 @@ export function TreinosPage() {
           user_id: 0,
           name: hp.name,
           slug: hp.slug,
-          bio: legacy?.bio || "",
-          instagram: legacy?.instagram || "",
-          logo_url: legacy?.logo_url || "",
-          banner_url: legacy?.banner_url || "",
+          bio: hp.bio ?? legacy?.bio ?? "",
+          instagram: hp.instagram ?? legacy?.instagram ?? "",
+          logo_url: hp.logoUrl ?? legacy?.logo_url ?? "",
+          banner_url: hp.bannerUrl ?? legacy?.banner_url ?? "",
+          coach_display_name: hp.coachDisplayName ?? legacy?.coach_display_name,
           is_active: hp.active,
           created_at: new Date(hp.createdAt).toISOString(),
           partner_tier: "qualified" as const,
@@ -55,8 +56,18 @@ export function TreinosPage() {
             hp.trainingScheduleSummary ?? legacy?.training_schedule_summary,
           whatsapp_contact: hp.whatsappContact ?? legacy?.whatsapp_contact,
         };
-      })
-      .filter((p) => Boolean(p.address && p.address.trim().length > 0));
+      });
+    const heziIds = new Set(heziPartners.map((hp) => hp.id));
+    const fromLegacyOnly = legacyPartners
+      .filter((lp) => !heziIds.has(lp.id) && lp.is_active !== false)
+      .map((lp) => ({
+        ...lp,
+        hasOvr: true,
+        hasTraining: true,
+      }));
+    return [...fromHezi, ...fromLegacyOnly].filter((p) =>
+      Boolean(p.address && p.address.trim().length > 0),
+    );
   }, [heziPartners, legacyPartners]);
 
   const cities = useMemo(

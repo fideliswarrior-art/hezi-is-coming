@@ -356,6 +356,11 @@ export interface HeziPartner {
   longitude?: number | null;
   trainingScheduleSummary?: string;
   whatsappContact?: string;
+  coachDisplayName?: string;
+  instagram?: string;
+  bio?: string;
+  logoUrl?: string;
+  bannerUrl?: string;
 }
 
 export interface BillingActivityLog {

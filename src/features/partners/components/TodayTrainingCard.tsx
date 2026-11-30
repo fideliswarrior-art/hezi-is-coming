@@ -18,7 +18,7 @@ export function TodayTrainingCard({ me }: { me: HeziUser | null }) {
   if (!partnerName) return null;
 
   const partnerAddress = heziPartner?.address || legacyPartner?.address || "Quadra do Projeto";
-  const partnerCoach = legacyPartner?.coach_display_name;
+  const partnerCoach = heziPartner?.coachDisplayName || legacyPartner?.coach_display_name;
 
   const effectiveSlots =
     trainingSlots.filter((sl) => sl.partner_id === partnerId).length > 0
