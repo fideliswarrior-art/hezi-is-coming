@@ -1312,7 +1312,7 @@ function HeziSuperApp() {
                               <span className="text-sm"></span>
                               Times Oficiais
                             </button>
-                            {(me?.managedPartnerId || isPartnerOrCoach || role === "partner") && (
+                            {isPartnerOrCoach && (
                               <button
                                 type="button"
                                 onClick={() => {

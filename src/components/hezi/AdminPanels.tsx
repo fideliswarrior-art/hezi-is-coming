@@ -2632,9 +2632,13 @@ export function Eventos({ S }: { S: AppContextProps }) {
                     e.courtMasterEnabled
                       ? Object.values(evSnap.teamStats || {})
                           .map((ts) => ({
-                            teamName: (ts as any).name || (ts as any).teamName || "Time",
+                            teamName:
+                              ts.customName ||
+                              (ts.memberSnapshot?.length
+                                ? ts.memberSnapshot.join(", ")
+                                : `Time ${ts.number ?? ""}`.trim()),
                             wins: ts.wins,
-                            games: ((ts as any).wins || 0) + ((ts as any).losses || 0),
+                            games: (ts.wins || 0) + (ts.losses || 0) + (ts.draws || 0),
                           }))
                           .sort((a, b) => b.wins - a.wins)
                       : [];

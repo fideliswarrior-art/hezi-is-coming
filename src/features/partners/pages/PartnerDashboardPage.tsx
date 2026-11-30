@@ -1426,14 +1426,14 @@ export function PartnerDashboardPage({
                 </div>
               </div>
 
-              {users.filter((u) => u.basePartnerId === activePartner.id).length === 0 ? (
+              {users.filter((u) => u.basePartnerId === activePartner.id || u.base_partner_id === activePartner.id).length === 0 ? (
                 <p className="text-xs text-[#6B7280]">
                   Nenhum aluno vinculado a este projeto ainda. Informe o e-mail, @username ou WhatsApp acima para vincular.
                 </p>
               ) : (
                 <div className="space-y-2">
                   {users
-                    .filter((u) => u.basePartnerId === activePartner.id)
+                    .filter((u) => u.basePartnerId === activePartner.id || u.base_partner_id === activePartner.id)
                     .map((student) => {
                       const todayKey = getBrazilDateKey();
                       const alreadyCheckedIn = hasConfirmedTrainingCheckinToday(
@@ -2518,9 +2518,13 @@ export function PartnerDashboardPage({
                                   const teamRanking = ev.courtMasterEnabled
                                     ? Object.values(evSnap.teamStats || {})
                                         .map((ts) => ({
-                                          teamName: (ts as any).name || (ts as any).teamName || "Time",
+                                          teamName:
+                                            ts.customName ||
+                                            (ts.memberSnapshot?.length
+                                              ? ts.memberSnapshot.join(", ")
+                                              : `Time ${ts.number ?? ""}`.trim()),
                                           wins: ts.wins,
-                                          games: ((ts as any).wins || 0) + ((ts as any).losses || 0),
+                                          games: (ts.wins || 0) + (ts.losses || 0) + (ts.draws || 0),
                                         }))
                                         .sort((a, b) => b.wins - a.wins)
                                     : [];

@@ -102,23 +102,47 @@ export function Home({ S }: { S: AppContextProps }) {
   return (
     <div className="p-4 space-y-6">
       {/* Hero */}
-      <div className={C + " p-6"}>
-        <img src={LOGO} className="h-14 invert mb-2 object-contain" alt="HEZI FAM" />
-        <h1 className="font-extrabold text-4xl leading-tight tracking-tight text-[#111317]">
-          Moving the game.
-        </h1>
-        <p className="text-[#6E7381] text-sm mt-2 mb-5">
-          Cadastre-se e participe do Hezi Pass para ganhar prêmios, entrar na fila pelo celular
-        </p>
-        <div className="grid grid-cols-2 gap-3">
-          <Btn onClick={() => { S.setSelectedEventId(null); S.setTab("pelada"); }} c={OB}>
-            Jogar
-          </Btn>
-          <Btn onClick={S.goMeuPerfil} c="bg-[#111317] text-white">
-            Entrar
-          </Btn>
+      {S.me ? (
+        <div className={C + " p-5 flex flex-wrap items-center justify-between gap-3"}>
+          <div>
+            <p className="text-[11px] font-extrabold uppercase text-[#FF5400]">
+              Bem-vindo de volta
+            </p>
+            <h1 className="font-extrabold text-2xl leading-tight tracking-tight text-[#111317]">
+              {S.me.apelido || S.me.nome}
+            </h1>
+            <p className="text-xs text-[#6E7381] mt-0.5">
+              OVR <span className="font-extrabold text-[#111317]">{ovr(S.me.sub || baseSub)}</span> · {S.me.of ?? 0} sem. de ofensiva
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Btn onClick={() => S.setTab("pelada")} c={OB}>
+              Eventos
+            </Btn>
+            <Btn onClick={S.goMeuPerfil} c="bg-[#111317] text-white">
+              Meu Perfil
+            </Btn>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className={C + " p-6"}>
+          <img src={LOGO} className="h-14 invert mb-2 object-contain" alt="HEZI FAM" />
+          <h1 className="font-extrabold text-4xl leading-tight tracking-tight text-[#111317]">
+            Moving the game.
+          </h1>
+          <p className="text-[#6E7381] text-sm mt-2 mb-5">
+            Cadastre-se e participe do Hezi Pass para ganhar prêmios, entrar na fila pelo celular
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <Btn onClick={() => { S.setSelectedEventId(null); S.setTab("pelada"); }} c={OB}>
+              Jogar
+            </Btn>
+            <Btn onClick={S.goMeuPerfil} c="bg-[#111317] text-white">
+              Entrar
+            </Btn>
+          </div>
+        </div>
+      )}
 
       {/* Treino Hoje (Prioritário) */}
       <TodayTrainingCard me={S.me} />
