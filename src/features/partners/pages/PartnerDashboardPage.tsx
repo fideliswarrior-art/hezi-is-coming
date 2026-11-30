@@ -72,6 +72,8 @@ export function PartnerDashboardPage({
   const [linkingBusy, setLinkingBusy] = useState(false);
   const [sessionKey, setSessionKey] = useState("default");
   const [checkinBusyId, setCheckinBusyId] = useState<number | null>(null);
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
+  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
   const [eventCreateMode, setEventCreateMode] = useState<"pelada" | "torneio_unico" | "circuito">(
     "pelada",
   );
@@ -2617,55 +2619,140 @@ export function PartnerDashboardPage({
                   )}
 
                   {eventHistory.length > 0 && (
-                    <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-2.5">
-                      <h2 className="text-sm font-black uppercase">Histórico de Eventos ({eventHistory.length})</h2>
-                      {eventHistory.slice(0, 6).map((h) => (
-                        <div key={h.id} className="p-3 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] space-y-2 text-xs">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <p className="font-black text-[#111317]">{h.title}</p>
-                              <p className="text-[11px] text-[#6B7280]">
-                                {h.tp} · {h.q} · {h.l}
-                              </p>
-                              <p className="text-[10px] text-[#9CA3AF]">
-                                Encerrado em {new Date(h.endedAt).toLocaleString("pt-BR")}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!window.confirm(`Excluir "${h.title}" do histórico?`)) return;
-                                useHeziPlatform.setState({
-                                  eventHistory: (useHeziPlatform.getState().eventHistory || []).filter(
-                                    (item) => item.id !== h.id,
-                                  ),
-                                });
-                              }}
-                              className="text-[11px] font-bold text-red-600 hover:underline"
-                            >
-                              Excluir
-                            </button>
-                          </div>
-                          {h.teamRanking.length > 0 && (
-                            <div className="bg-white border border-[#EAEBEF] rounded-lg p-2 space-y-1">
-                              <p className="text-[10px] font-black uppercase text-[#FF5500]">Times com mais vitórias</p>
-                              {h.teamRanking.slice(0, 5).map((t, idx) => (
-                                <div key={`${h.id}-${idx}`} className="flex justify-between text-[11px]">
-                                  <span className="font-bold text-[#111317]">{t.teamName}</span>
-                                  <span className="font-extrabold text-[#FF5500]">{t.wins}V ({t.games}J)</span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                          {h.participants.length > 0 && (
-                            <p className="text-[11px] text-[#6B7280]">
-                              <span className="font-bold text-[#111317]">Participantes ({h.participants.length}): </span>
-                              {h.participants.join(", ")}
-                            </p>
-                          )}
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedHistoryId(null);
+                          setHistoryModalOpen(true);
+                        }}
+                        className="w-full bg-white border border-[#EAEBEF] hover:border-[#FF5500] rounded-2xl p-4 flex items-center justify-between transition"
+                      >
+                        <div className="text-left">
+                          <p className="text-sm font-black uppercase text-[#111317]">
+                            Histórico de Eventos ({eventHistory.length})
+                          </p>
+                          <p className="text-[11px] text-[#6B7280]">
+                            Toque para ver a lista de eventos encerrados e seus resultados completos
+                          </p>
                         </div>
-                      ))}
-                    </div>
+                        <span className="px-3 py-1.5 rounded-xl bg-[#F8F9FA] text-xs font-black text-[#111317]">
+                          Abrir →
+                        </span>
+                      </button>
+
+                      {historyModalOpen && (
+                        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
+                          <div className="bg-white w-full max-w-[520px] max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5 space-y-3 shadow-2xl border border-[#EAEBEF]">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                {selectedHistoryId && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedHistoryId(null)}
+                                    className="px-2.5 py-1 rounded-lg bg-[#F8F9FA] text-xs font-black text-[#111317]"
+                                  >
+                                    ← Lista
+                                  </button>
+                                )}
+                                <h3 className="text-base font-black uppercase text-[#111317]">
+                                  {selectedHistoryId ? "Detalhes do Evento" : `Histórico de Eventos (${eventHistory.length})`}
+                                </h3>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setHistoryModalOpen(false)}
+                                className="px-2.5 py-1 rounded-lg bg-[#F8F9FA] text-xs font-bold text-[#6B7280]"
+                              >
+                                Fechar
+                              </button>
+                            </div>
+
+                            {selectedHistoryId ? (
+                              (() => {
+                                const h = eventHistory.find((item) => item.id === selectedHistoryId);
+                                if (!h) return null;
+                                return (
+                                  <div className="space-y-3 text-xs">
+                                    <div className="p-3.5 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] space-y-1">
+                                      <p className="font-black text-sm text-[#111317]">{h.title}</p>
+                                      <p className="text-[11px] text-[#6B7280]">
+                                        {h.tp} · {h.q} · {h.l}
+                                      </p>
+                                      <p className="text-[10px] text-[#9CA3AF]">
+                                        Encerrado em {new Date(h.endedAt).toLocaleString("pt-BR")}
+                                      </p>
+                                    </div>
+
+                                    {h.teamRanking.length > 0 && (
+                                      <div className="bg-[#F8F9FA] border border-[#EAEBEF] rounded-xl p-3 space-y-1.5">
+                                        <p className="text-[10px] font-black uppercase text-[#FF5500]">
+                                          Times com mais vitórias
+                                        </p>
+                                        {h.teamRanking.map((t, idx) => (
+                                          <div key={`${h.id}-${idx}`} className="flex justify-between text-[11px]">
+                                            <span className="font-bold text-[#111317]">{t.teamName}</span>
+                                            <span className="font-extrabold text-[#FF5500]">
+                                              {t.wins}V ({t.games}J)
+                                            </span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+
+                                    {h.participants.length > 0 && (
+                                      <div className="bg-[#F8F9FA] border border-[#EAEBEF] rounded-xl p-3 space-y-1">
+                                        <p className="text-[10px] font-black uppercase text-[#111317]">
+                                          Participantes ({h.participants.length})
+                                        </p>
+                                        <p className="text-[11px] text-[#6B7280] leading-relaxed">
+                                          {h.participants.join(", ")}
+                                        </p>
+                                      </div>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (!window.confirm(`Excluir "${h.title}" do histórico?`)) return;
+                                        useHeziPlatform.setState({
+                                          eventHistory: (useHeziPlatform.getState().eventHistory || []).filter(
+                                            (item) => item.id !== h.id,
+                                          ),
+                                        });
+                                        setSelectedHistoryId(null);
+                                      }}
+                                      className="w-full py-2 rounded-xl bg-red-50 text-red-600 text-xs font-black uppercase"
+                                    >
+                                      Excluir do Histórico
+                                    </button>
+                                  </div>
+                                );
+                              })()
+                            ) : (
+                              <div className="space-y-2">
+                                {eventHistory.map((h) => (
+                                  <button
+                                    key={h.id}
+                                    type="button"
+                                    onClick={() => setSelectedHistoryId(h.id)}
+                                    className="w-full text-left p-3.5 rounded-xl bg-[#F8F9FA] hover:bg-[#FFF4EE] border border-[#EAEBEF] flex items-center justify-between gap-2 transition"
+                                  >
+                                    <div>
+                                      <p className="font-black text-xs text-[#111317]">{h.title}</p>
+                                      <p className="text-[11px] text-[#6B7280]">
+                                        {h.tp} · {h.q} · {h.participants.length} participantes
+                                      </p>
+                                    </div>
+                                    <span className="text-xs font-black text-[#FF5500]">Ver →</span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </>
                   )}
                 </>
               );
