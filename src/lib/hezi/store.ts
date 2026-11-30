@@ -306,6 +306,7 @@ export interface HeziUser {
   isModerator?: boolean;
   dominantHand?: "destro" | "canhoto";
   evalDraft?: {
+    partnerId?: string;
     r: Record<string, number>;
     nota?: string;
     updatedAt: string;
@@ -317,6 +318,10 @@ export interface HeziUser {
     prevOvr: number;
     nextOvr: number;
     sub: Record<CatKey, number>;
+    previousSub?: Record<CatKey, number>;
+    partnerId?: string;
+    partnerName?: string;
+    timestamp?: number;
     r?: Record<string, number>;
     bd?: BadgeState;
     nota?: string;
@@ -330,8 +335,15 @@ export interface HeziUser {
     doubled?: boolean;
   }[];
   gp?: number;
+  gpByPartner?: Record<string, number>;
+  lastStreakWeek?: string;
+  pendingPartnerInvite?: {
+    partnerId: string;
+    partnerName: string;
+    invitedAt: string;
+  } | null;
   base_partner_id?: string | null;
-  enrollment_status?: "none" | "regular" | "pendente" | "vencido";
+  enrollment_status?: "none" | "pending_approval" | "regular" | "pendente" | "cancelada" | "vencido";
   class_label?: string;
   cpf?: string;
   cpfVerified?: boolean;
@@ -341,6 +353,9 @@ export interface HeziUser {
     baseAmount: number;
     reason: string;
     date: string;
+    dateKey?: string;
+    partnerId?: string;
+    partnerName?: string;
     doubled?: boolean;
   }[];
 }

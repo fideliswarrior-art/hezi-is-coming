@@ -113,6 +113,8 @@ export function computeHomologationPreview(params: {
       pointDiffSum: number;
       woFinalWin: boolean;
       wonThirdPlacePlayed: boolean;
+      playedAnyMatch: boolean;
+      lostByWo: boolean;
     }
   >();
 
@@ -123,6 +125,8 @@ export function computeHomologationPreview(params: {
       pointDiffSum: 0,
       woFinalWin: false,
       wonThirdPlacePlayed: false,
+      playedAnyMatch: false,
+      lostByWo: false,
     });
   }
 
@@ -137,10 +141,14 @@ export function computeHomologationPreview(params: {
         const winStat = statsByReg.get(m.winner_id);
         if (winStat) winStat.woFinalWin = true;
       }
+      if (statA && m.winner_id !== m.player_a_id) statA.lostByWo = true;
+      if (statB && m.player_b_id && m.winner_id !== m.player_b_id) statB.lostByWo = true;
       continue; // W.O. nunca soma +2 HP nem saldo de pontos
     }
 
     // result_type === 'played'
+    if (statA) statA.playedAnyMatch = true;
+    if (statB) statB.playedAnyMatch = true;
     if (m.winner_id === m.player_a_id) {
       if (statA) {
         statA.realWinsMain += 1;
@@ -177,6 +185,8 @@ export function computeHomologationPreview(params: {
       pointDiffSum: 0,
       woFinalWin: false,
       wonThirdPlacePlayed: false,
+      playedAnyMatch: false,
+      lostByWo: false,
     };
 
     const checkedIn = isRegCheckedIn(reg);
@@ -184,31 +194,25 @@ export function computeHomologationPreview(params: {
       ? reg.roster_checkins.filter((m) => m.checked_in)
       : [];
 
-    const baseGp = circuit.gp_participation_bonus ?? 15;
-    let gpToCredit = 0;
-    if (checkedIn) {
-      if (!isTeamModality && reg.user_id) {
-        gpToCredit = isUserSubscriber?.(reg.user_id) ? baseGp * 2 : baseGp;
-      } else {
-        gpToCredit = baseGp;
-      }
-    }
+    // Hezi Pass é interno de cada projeto parceiro para treinos; torneios não creditam GP nele
+    const gpToCredit = 0;
 
     let placementHp = 0;
     let winBonusHp = 0;
+    let totalHp = 0;
     let note = "";
 
     if (!checkedIn) {
       note =
         reg.approval_status === "desclassificado"
-          ? "Desclassificado (0 HP / 0 GP)"
-          : "Sem check-in presencial (0 HP / 0 GP)";
+          ? "Desclassificado (0 HP)"
+          : "Sem check-in presencial (0 HP)";
     } else if (!canHomologateHp || !effectiveTier) {
       note = isChallenge
-        ? "Desafio especial (apenas Badge + GP)"
-        : "Chave < 4 inscritos (apenas GP)";
-    } else if (st.realWinsMain === 0 && !st.woFinalWin) {
-      note = "0 vitórias reais (regra Venceu, Pontuou)";
+        ? "Desafio especial (apenas Badge)"
+        : "Chave < 4 inscritos (0 HP)";
+    } else if (st.lostByWo && !st.playedAnyMatch) {
+      note = "W.O. sem jogo em quadra (0 HP)";
     } else {
       const p = reg.final_placement;
       let eligibleByDepth = true;
@@ -220,21 +224,25 @@ export function computeHomologationPreview(params: {
           eligibleByDepth = true;
         } else {
           eligibleByDepth = false;
-          note = "Fora da zona de pontuação (chave 4–7)";
         }
       } else if (N >= 8 && N <= 15) {
         if (!p || p > 4) {
           eligibleByDepth = false;
-          note = "Fora da zona de pontuação (chave 8–15: até 4º/Semi)";
         }
       }
 
-      if (eligibleByDepth) {
+      if (eligibleByDepth && (st.realWinsMain > 0 || st.woFinalWin)) {
         const key = getPlacementKey(p, subEvent.has_third_place_match);
         placementHp = HP_TABLE[key][effectiveTier];
         winBonusHp = Math.min(st.realWinsMain, stageWinCap) * 2;
-        note = "Homologável";
       }
+
+      // Piso mínimo de +5 HP por participação real em etapas válidas (N >= 4, sem W.O.)
+      totalHp = Math.max(5, placementHp + winBonusHp);
+      note =
+        placementHp + winBonusHp >= 5
+          ? "Homologável"
+          : "Participação em etapa válida (+5 HP mínimo)";
     }
 
     return {
@@ -249,7 +257,7 @@ export function computeHomologationPreview(params: {
       point_diff_sum: st.pointDiffSum,
       placement_hp: placementHp,
       win_bonus_hp: winBonusHp,
-      total_hp: placementHp + winBonusHp,
+      total_hp: totalHp,
       gp_to_credit: gpToCredit,
       roster_checked_in_users: rosterCheckedInUsers,
       note,

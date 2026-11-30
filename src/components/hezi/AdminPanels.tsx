@@ -83,6 +83,7 @@ import {
   getMaxTeamSize,
 } from "@/lib/pelada/store";
 import { useRealtimeSync } from "@/lib/hezi/sync";
+import { getSaoPauloParts } from "@/lib/hezi/dateUtils";
 import { CourtMasterOrganizer, useTick } from "@/routes/pelada";
 import { RadarHabilidades } from "@/components/hezi/RadarHabilidades";
 import { AssinantePage } from "@/components/hezi/AssinantePage";
@@ -150,34 +151,76 @@ export function Step({ v, set }: { v: number; set: (val: number) => void }) {
 }
 
 export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPartnerId?: string }) {
+  const { partners, trainingCheckins, registrations, circuits, subEvents } = usePartnerStore();
+  const activePartner = filterPartnerId ? partners.find((p) => p.id === filterPartnerId) : undefined;
+  const thirtyDaysAgoMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  // thirtyDaysAgoMs initialized above
+  // partnerSubEventDateById initialized above
+  const partnerCircuitIds = new Set(
+    filterPartnerId ? circuits.filter((c) => c.partner_id === filterPartnerId).map((c) => c.id) : [],
+  );
+  const partnerSubEventDateById = new Map(
+    subEvents.filter((se) => partnerCircuitIds.has(se.circuit_id)).map((se) => [se.id, se.end_date || se.start_date]),
+  );
+  // thirtyDaysAgoMs initialized above
+  // partnerSubEventDateById initialized above
+
   const al = S.users.filter((x) => {
-    if (x.tipo !== "aluno" || x.st === "ex_aluno") return false;
+    if (x.st === "ex_aluno") return false;
     if (filterPartnerId) {
-      return x.base_partner_id === filterPartnerId && x.enrollment_status === "regular";
+      const isRegularMember = x.base_partner_id === filterPartnerId && x.enrollment_status === "regular";
+      const hasRecentTrainingCheckin = trainingCheckins.some(
+        (c) =>
+          c.partner_id === filterPartnerId &&
+          c.user_id === x.id &&
+          c.status === "confirmed" &&
+          new Date(c.confirmed_at || c.session_date || c.created_at).getTime() >= thirtyDaysAgoMs,
+      );
+      const hasRecentEventCheckin = registrations.some(
+        (r) =>
+          Boolean(partnerSubEventDateById.get(r.sub_event_id)) &&
+          new Date(partnerSubEventDateById.get(r.sub_event_id) || 0).getTime() >= thirtyDaysAgoMs &&
+          ((r.user_id === x.id && r.checked_in) || (r.roster_checkins || []).some((rc) => rc.user_id === x.id && rc.checked_in))
+          // checked above
+      );
+      return isRegularMember || hasRecentTrainingCheckin || hasRecentEventCheckin;
     }
-    return true;
+    return x.tipo === "aluno";
   });
+
+  const getPartnerDraft = (target?: HeziUser) => {
+    if (!target?.evalDraft?.r) return null;
+    if (filterPartnerId && target.evalDraft.partnerId !== filterPartnerId) return null;
+    return target.evalDraft;
+  };
 
   const [id, setId] = useState<number>(al[0]?.id ?? 1);
   const [expandedEvalId, setExpandedEvalId] = useState<string | null>(null);
   const ci = "Mensal";
   const u = al.find((x) => x.id === id) || al[0];
+  const uDraft = getPartnerDraft(u);
 
   const [r, setR] = useState<Record<NanoKey, number>>(() =>
-    u?.evalDraft?.r
-      ? { ...(u.evalDraft.r as Record<NanoKey, number>) }
+    uDraft?.r
+      ? { ...(uDraft.r as Record<NanoKey, number>) }
       : u?.r
         ? { ...u.r }
         : mkR(baseSub),
   );
-  const [nt, setNt] = useState<string>(() => u?.evalDraft?.nota || "");
+  const [nt, setNt] = useState<string>(() => uDraft?.nota || "");
 
   const selectStudent = (newId: number) => {
     setId(newId);
     const target = al.find((x) => x.id === newId);
-    if (target?.evalDraft?.r) {
-      setR({ ...(target.evalDraft.r as Record<NanoKey, number>) });
-      setNt(target.evalDraft.nota || "");
+    const draft = getPartnerDraft(target);
+    if (draft?.r) {
+      setR({ ...(draft.r as Record<NanoKey, number>) });
+      setNt(draft.nota || "");
+      return;
+    }
+    if (false) {
+      // handled above
+      // handled above
     } else {
       setR(target?.r ? { ...target.r } : mkR(target?.sub || baseSub));
       setNt("");
@@ -188,16 +231,45 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
     return filterPartnerId ? (
       <div className={C + " p-6 text-center space-y-2"}>
         <p className="text-sm font-extrabold text-[#111317]">
-          Nenhum aluno regular vinculado a este projeto ainda
+          Nenhum atleta elegível encontrado
         </p>
         <p className="text-xs text-[#6E7381]">
-          Aceite seus alunos na aba Turmas &amp; Convites para liberar a avaliação técnica completa (/20).
+          Vincule alunos regulares ou confirme check-ins em treinos/eventos nos últimos 30 dias para liberar a avaliação técnica (/20).
         </p>
       </div>
     ) : null;
   }
 
-  const currentSub = u.sub || baseSub;
+  const getEvalMs = (ev: NonNullable<HeziUser["evalHistory"]>[number]) => {
+    if (ev.timestamp) {
+      const t = new Date(ev.timestamp).getTime();
+      if (!Number.isNaN(t)) return t;
+    }
+    const parts = ev.date.split("/");
+    if (parts.length === 3) {
+      const t = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0])).getTime();
+      if (!Number.isNaN(t)) return t;
+    }
+    return 0;
+  };
+
+  const latestEval = (u.evalHistory || [])[0];
+  const latestMs = latestEval ? getEvalMs(latestEval) : 0;
+  const isWithin24hSamePartner = Boolean(
+    latestEval &&
+      latestMs > 0 &&
+      Date.now() - latestMs <= 24 * 60 * 60 * 1000 &&
+      (!filterPartnerId || latestEval.partnerId === filterPartnerId),
+  );
+  const nowSp = getSaoPauloParts(new Date());
+  const latestSp = latestMs > 0 ? getSaoPauloParts(new Date(latestMs)) : null;
+  const sameMonth = Boolean(latestSp && latestSp.monthKey === nowSp.monthKey);
+  const daysSinceLatest = latestMs > 0 ? (Date.now() - latestMs) / (1000 * 60 * 60 * 24) : 999;
+  const isLockedThisCycle = Boolean(!isWithin24hSamePartner && latestEval && (sameMonth || daysSinceLatest < 14));
+
+  const currentSub = isWithin24hSamePartner && latestEval?.previousSub
+    ? latestEval.previousSub
+    : (u.sub || baseSub);
   const currentBd = u.bd || B0();
 
   const domHand = u.dominantHand || "destro";
@@ -225,9 +297,14 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
   const nextOvr = Math.min(99, prevOvr + cappedDelta);
 
   const go = () => {
+    if (isLockedThisCycle) {
+      S.say("Este atleta já foi avaliado neste ciclo mensal (trava de 1x/mês e mínimo 14 dias).");
+      return;
+    }
     const nb = { ...currentBd };
     const ns = { ...previewSub };
-    CATS.forEach((c) => {
+    if (!isWithin24hSamePartner) {
+      CATS.forEach((c) => {
       const nv = ns[c.k];
       const b = currentBd[c.k] || { l: 0, s: 0 };
       if (b.l < 3 && nv >= THR[b.l]) {
@@ -238,36 +315,49 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
       }
     });
 
+    }
+    const partnerLabel = activePartner?.name || "Hezi Skills";
     const evalDate = new Date().toLocaleDateString("pt-BR");
     const newEvalEntry = {
-      id: `eval-${Date.now()}`,
+      id: isWithin24hSamePartner && latestEval ? latestEval.id : `eval-${Date.now()}`,
       date: evalDate,
       cycle: ci,
       prevOvr,
       nextOvr,
       sub: { ...ns },
+      previousSub: { ...currentSub },
       r: { ...r },
       bd: { ...nb },
+      partnerId: filterPartnerId,
+      partnerName: partnerLabel,
+      timestamp: isWithin24hSamePartner && latestEval?.timestamp ? latestEval.timestamp : Date.now(),
       nota: nt.trim() || u.nota,
     };
 
-    S.upd(id, {
+    S.upd(u.id, {
       sub: ns,
       bd: nb,
       r: { ...r },
       ev: { d: evalDate, c: ci },
       nota: nt.trim() || u.nota,
-      evalHistory: [newEvalEntry, ...(u.evalHistory || [])],
+      evalHistory: isWithin24hSamePartner && latestEval
+        ? [newEvalEntry, ...(u.evalHistory || []).slice(1)]
+        : [newEvalEntry, ...(u.evalHistory || [])],
       evalDraft: undefined,
     });
-    S.say(`Avaliação salva! ${u.nome}: OVR ${prevOvr} → ${nextOvr}`);
+    S.say(
+      isWithin24hSamePartner
+        ? `Avaliação corrigida (janela 24h)! ${u.nome}: OVR ${prevOvr} → ${nextOvr}`
+        : `Avaliação salva! ${u.nome}: OVR ${prevOvr} → ${nextOvr}`,
+    );
     setNt("");
   };
 
   const saveDraft = () => {
     const updatedAt = new Date().toLocaleDateString("pt-BR");
-    S.upd(id, {
+    S.upd(u.id, {
       evalDraft: {
+        partnerId: filterPartnerId,
         r: { ...r },
         nota: nt.trim(),
         updatedAt,
@@ -280,7 +370,7 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
     <div className="space-y-4">
       <div className={C + " p-3.5 space-y-3"}>
         <label className="block text-xs font-extrabold uppercase tracking-wider text-[#6E7381]">
-          Selecionar Atleta (Hezi Skills)
+          Selecionar Atleta ({activePartner?.name || "Hezi Skills"})
         </label>
         <select
           value={id}
@@ -290,26 +380,48 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
           {al.map((a) => (
             <option key={a.id} value={a.id}>
               {a.nome}{a.pos ? ` (${a.pos})` : ""} — OVR {ovr(a.sub || baseSub)}
-              {a.evalDraft ? " (Em andamento)" : ""}
+              {getPartnerDraft(a) ? " (Em andamento)" : ""}
             </option>
           ))}
         </select>
 
-        {u.evalDraft && (
+        {isWithin24hSamePartner && (
+          <div className="bg-[#ECFDF5] border border-[#10B981]/40 rounded-xl p-3">
+            <p className="text-xs font-extrabold text-[#065F46]">
+              Janela de correção (24h) ativa
+            </p>
+            <p className="text-[11px] text-[#047857]">
+              Você pode corrigir a avaliação recente recalculando a partir da nota base anterior ({prevOvr} OVR) sem duplicar a evolução.
+            </p>
+          </div>
+        )}
+
+        {isLockedThisCycle && latestEval && (
+          <div className="bg-[#FEF2F2] border border-[#FCA5A5] rounded-xl p-3">
+            <p className="text-xs font-extrabold text-[#B91C1C]">
+              Ciclo mensal já avaliado ({latestEval.date}{latestEval.partnerName ? ` · ${latestEval.partnerName}` : ""})
+            </p>
+            <p className="text-[11px] text-[#991B1B]">
+              O OVR global permite apenas 1 avaliação concluída por mês (e mínimo de 14 dias entre ciclos).
+            </p>
+          </div>
+        )}
+
+        {uDraft && (
           <div className="bg-[#FFFBEB] border border-[#F59E0B] rounded-xl p-3 flex items-center justify-between gap-2">
             <div>
               <p className="text-xs font-extrabold text-[#B45309]">
                  Avaliação em andamento (Não concluída)
               </p>
               <p className="text-[11px] text-[#92400E]">
-                Progresso salvo em {u.evalDraft.updatedAt}. Continue de onde parou ou processe ao finalizar.
+                Progresso salvo em {uDraft.updatedAt}. Continue de onde parou ou processe ao finalizar.
               </p>
             </div>
             <button
               type="button"
               onClick={() => {
                 if (!window.confirm("Descartar o rascunho em andamento deste atleta?")) return;
-                S.upd(id, { evalDraft: undefined });
+                S.upd(u.id, { evalDraft: undefined });
                 setR(u.r ? { ...u.r } : mkR(u.sub || baseSub));
                 setNt("");
                 S.say("Rascunho descartado.");
@@ -450,7 +562,11 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
         >
            Salvar em Andamento (Não Concluída)
         </Btn>
-        <Btn onClick={go} c={OB}>
+        <Btn
+          onClick={go}
+          dis={isLockedThisCycle}
+          c={isLockedThisCycle ? "bg-[#E5E7EB] text-[#9CA3AF] cursor-not-allowed" : OB}
+        >
           <CheckCircle2 className="w-4 h-4" />
           Processar Avaliação & Atualizar Boletim
         </Btn>
@@ -507,7 +623,7 @@ export function Avaliar({ S, filterPartnerId }: { S: AppContextProps; filterPart
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-extrabold text-[#111317]">
-                      {ev.date} · {ev.cycle}
+                      {ev.date} · {ev.cycle}{ev.partnerName ? ` · ${ev.partnerName}` : ""}
                     </span>
                     <div className="flex items-center gap-2">
                       <span className="n font-extrabold text-[#FF5400]">
@@ -931,6 +1047,8 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
   const [search, setSearch] = useState("");
   const [sel, setSel] = useState<number>(generalUsers[0]?.id ?? 0);
   const [creatingMock, setCreatingMock] = useState(false);
+  const [showTechAdjust, setShowTechAdjust] = useState(false);
+  const [techOfInput, setTechOfInput] = useState<string>("");
   const [mockForm, setMockForm] = useState({
     tipo: "jogador" as "jogador" | "aluno" | "professor",
     nome: "",
@@ -1451,7 +1569,44 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
               </div>
               <div>
                 <span className="text-[#6E7381] block">Grind Points / Ofensiva</span>
-                <span className="font-bold text-[#10B981]">{u.gp ?? 0} GP · {u.of || 0} ofensiva</span>
+                <span className="font-bold text-[#10B981]">{u.gp ?? 0} GP · {u.of || 0} ofensiva (automática)</span>
+                {S.role === "admin" && (
+                  <div className="mt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowTechAdjust((v) => !v);
+                        setTechOfInput(String(u.of || 0));
+                      }}
+                      className="text-[10px] font-bold text-[#6E7381] hover:text-[#111317] underline"
+                    >
+                      {showTechAdjust ? "Fechar Ajuste Técnico (Admin)" : "Ajuste Técnico (Admin)"}
+                    </button>
+                    {showTechAdjust && (
+                      <div className="mt-1.5 flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min={0}
+                          value={techOfInput}
+                          onChange={(e) => setTechOfInput(e.target.value)}
+                          className="w-20 bg-[#F4F5F7] border border-[#EAEBEF] rounded-lg px-2 py-1 text-xs font-bold outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const val = Math.max(0, Math.floor(Number(techOfInput) || 0));
+                            S.upd(u.id, { of: val });
+                            S.say(`Ajuste técnico: Ofensiva de ${u.nome} definida para ${val} semana(s).`);
+                            setShowTechAdjust(false);
+                          }}
+                          className="text-[10px] font-extrabold bg-[#111317] text-white px-2.5 py-1 rounded-lg hover:bg-[#FF5400] transition"
+                        >
+                          Salvar
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
               <div>
                 <span className="text-[#6E7381] block">Status do E-mail</span>
