@@ -15,3 +15,5 @@
 2. **Não quebrar fluxos existentes:** Nunca remover funções, rotas ou regras de negócio (como 1x GP, EMA 70/30 do OVR, ou auditoria de HP) sem confirmação explícita.
 3. **Validação obrigatória:** Sempre rodar `npx tsc --noEmit && npm run build && VERCEL=1 npm run build` antes de commitar.
 4. **Deploy sincronizado:** Como `master` e `main` disparam deploy na Vercel, sempre publicar em ambas (`git push origin master && git push origin master:main`).
+5. **Advogado do Diabo (Auditoria antes de codar):** Sempre que uma nova feature for proposta e ainda não estiver no `ROADMAP.md`, executar primeiro a auditoria crítica (furos lógicos, benchmarking de UX e veredito) **sem alterar arquivos**, aguardando aprovação antes de implementar.
+6. **Documentação viva:** Ao concluir qualquer feature grande do `ROADMAP.md`, atualizar o `ARCHITECTURE.md` e marcar o item como concluído no `ROADMAP.md`.
