@@ -1530,7 +1530,8 @@ export function Painel({
               {u.nome}
             </p>
             <p className="text-xs text-[#6E7381] mb-1.5 truncate">
-              {u.username ? `@${u.username} · ` : ""}Turma Terça 16:30
+              {u.username ? `@${u.username} · ` : ""}
+              {u.class_label || "Sem turma definida"}
             </p>
             <div className="flex flex-wrap gap-1.5 items-center">
               {isPaymentPending ? (
