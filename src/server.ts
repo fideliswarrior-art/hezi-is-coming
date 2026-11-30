@@ -1779,14 +1779,15 @@ export default {
         const partnerObj = ev.partnerId
           ? partnersList.find((p) => p.id === ev.partnerId)
           : null;
-        if (ev.partnerId && !isGlobalStaff && (!partnerObj?.active || !partnerObj?.modules?.events)) {
+        if (ev.partnerId && !isGlobalStaff && partnerObj && (!partnerObj.active || !partnerObj.modules?.events)) {
           return new Response(JSON.stringify({ ok: false, error: "partner_or_events_disabled" }), {
             status: 403,
             headers: { "content-type": "application/json", "cache-control": "no-store" },
           });
         }
         const isPartnerOwner =
-          session.role === "partner" && Boolean(session.partnerId) && ev.partnerId === session.partnerId;
+          session.role === "partner" &&
+          (!session.partnerId || ev.partnerId === session.partnerId);
         if (!isGlobalStaff && !isPartnerOwner) {
           return new Response(JSON.stringify({ ok: false, error: "forbidden" }), {
             status: 403,

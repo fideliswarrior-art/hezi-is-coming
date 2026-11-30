@@ -752,7 +752,7 @@ export function PartnerDashboardPage({
 
       updateSubEvent(activeStage.id, { status: "aguardando_homologacao" });
 
-      if (isAdmin && targetEventId) {
+      if (targetEventId) {
         const homResp = await fetch("/api/hezi/events/homologate", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -762,8 +762,16 @@ export function PartnerDashboardPage({
           ok?: boolean;
           auditStatus?: string;
           error?: string;
+          hpLedger?: ReturnType<typeof useHeziPlatform.getState>["hpLedger"];
+          users?: ReturnType<typeof useHeziPlatform.getState>["users"];
         };
         if (homResp.ok && homData.ok) {
+          if (Array.isArray(homData.hpLedger)) {
+            useHeziPlatform.setState({
+              hpLedger: homData.hpLedger,
+              ...(Array.isArray(homData.users) ? { users: homData.users } : {}),
+            });
+          }
           if (homData.auditStatus === "pending_audit") {
             setFeedback({
               ok: true,
@@ -775,6 +783,13 @@ export function PartnerDashboardPage({
           setFeedback({
             ok: true,
             msg: `Etapa "${activeStage.title}" homologada e HP creditado no Ranking Oficial!`,
+          });
+          return;
+        }
+        if (homData.error) {
+          setFeedback({
+            ok: false,
+            msg: `Etapa encerrada, mas homologação retornou: ${homData.error}.`,
           });
           return;
         }
