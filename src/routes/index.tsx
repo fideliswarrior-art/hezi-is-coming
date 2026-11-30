@@ -1317,7 +1317,7 @@ function HeziSuperApp() {
                               <span className="text-sm"></span>
                               Times Oficiais
                             </button>
-                            {isPartnerOrCoach && (
+                            {(isPartnerOrCoach || role === "partner") && (
                               <button
                                 type="button"
                                 onClick={() => {
