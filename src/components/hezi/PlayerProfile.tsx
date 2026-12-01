@@ -1413,16 +1413,43 @@ export function Painel({
           </button>
         </div>
         {(() => {
-          const myPartnerIds = Array.from(
-            new Set([
+          const legacyPartners = usePartnerStore.getState().partners || [];
+          const myPartnerIds = new Set(
+            [
               ...(u.basePartnerId ? [u.basePartnerId] : []),
               ...(u.base_partner_id ? [u.base_partner_id] : []),
               ...Object.keys(u.gpByPartner || {}).filter((id) => id !== "hezi"),
-            ]),
+            ].filter(Boolean),
           );
-          const myProjects = S.partners.filter(
-            (p) => p.active && myPartnerIds.includes(p.id),
-          );
+          const allProjects: HeziPartner[] = [
+            ...S.partners,
+            ...legacyPartners
+              .filter(
+                (lp) =>
+                  !S.partners.some((sp) => sp.id === lp.id || sp.slug === lp.slug),
+              )
+              .map((lp): HeziPartner => ({
+                id: lp.id,
+                name: lp.name,
+                slug: lp.slug,
+                city: lp.city || "",
+                packageTier: "official_center",
+                active: true,
+                modules: { events: true, training: true, heziPass: true, ovr: true },
+                createdAt: Date.now(),
+              })),
+          ];
+          const myProjects = allProjects.filter((p) => {
+            if (!p.active) return false;
+            const matchingLegacy = legacyPartners.filter(
+              (lp) => lp.id === p.id || lp.slug === p.slug,
+            );
+            return (
+              myPartnerIds.has(p.id) ||
+              myPartnerIds.has(p.slug) ||
+              matchingLegacy.some((lp) => myPartnerIds.has(lp.id))
+            );
+          });
           const selectedProject =
             myProjects.find((p) => p.id === passWalletId) || myProjects[0];
 
