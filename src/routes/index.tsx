@@ -1302,7 +1302,7 @@ function HeziSuperApp() {
                                     }}
                                     className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold text-[#E5E7EB] hover:bg-[#FF5400] hover:text-white transition text-left"
                                   >
-                                     Parceiros
+                                    Hezi Pass &amp; Projetos
                                   </button>
                                 </div>
                               )}
@@ -1391,7 +1391,9 @@ function HeziSuperApp() {
                                       ["ev", "📅 Eventos"],
                                       ...(role === "admin"
                                         ? [
-                                            ["pa", "🏢 Parceiros"] as [StaffSubTabKey, string],
+                                            ...((me?.managedPartnerId || isPartnerOrCoach)
+                                              ? ([["pa", "🏢 Parceiros"]] as [StaffSubTabKey, string][])
+                                              : []),
                                             ["db", "🗄️ Banco de Dados"] as [StaffSubTabKey, string],
                                           ]
                                         : []),

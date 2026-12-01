@@ -11,12 +11,12 @@
 ## 2. Mapa de Pastas e Arquivos-Chave
 
 ### Rotas & Navegação
-- `src/routes/index.tsx`: Shell principal, navbar, menu do usuário (`Meu Perfil`, `Parceiros`, `PAINEL DO PARCEIRO`, `Notificações` com `notifSeenAt`), roteamento de abas (`home`, `pelada`, `rankings`, `teams`, `partner_panel`, `painel`, `assinante`).
+- `src/routes/index.tsx`: Shell principal, navbar, menu do usuário (`Meu Perfil` > `Perfil` / `Hezi Pass & Projetos`, `PAINEL DO PARCEIRO` ou `GERENCIAR PARCEIROS` sem duplicidade no Admin, `Notificações` com `notifSeenAt`), roteamento de abas (`home`, `pelada`, `rankings`, `teams`, `partner_panel`, `painel`, `assinante`).
 - `src/routes/pelada.tsx`: Tela dedicada do Court Master (`/pelada?eventId=...`).
 
 ### Componentes Principais (`src/components/hezi/`)
 - `HomeAndEvents.tsx`: Hero da Home (visitante vs. logado), `TodayTrainingCard`, `HomePartnerBanner`, `Eventos Disponíveis`, Loja (`Drop 001`), e fluxo de fila de pelada.
-- `PlayerProfile.tsx`: Perfil do atleta (`Painel`), OVR/Radar/Badges, `Parceiros · Hezi Pass` (escopado por projeto + ranking de GP do projeto), `NotificacoesPlayerModal` (convites, aprovações de turma, check-ins pendentes de treino), `RankingsPage` (HP oficial).
+- `PlayerProfile.tsx`: Perfil do atleta (`Painel`), OVR (`???` até 1ª avaliação)/Radar/Badges, `Parceiros · Hezi Pass` (escopado por projeto + ranking de GP do projeto), `NotificacoesPlayerModal`, `RankingsPage` (HP oficial + `Destaques Técnicos` apenas avaliados + Passaporte com selos de `Centro Oficial` e `OVR Verificado`).
 - `AdminPanels.tsx`: `Avaliar` (`/20` EMA 70/30 + janela 24h + avaliação avulsa), `Assinantes` (gestão de alunos), `UsuariosGeral`, `Eventos`, `ParceirosPanel` (Hub & Spoke + `PartnerGpConfigCard` + Faturamento), `Staff` (Admin/Professor).
 - `AuthComponents.tsx`: Login e Cadastro.
 

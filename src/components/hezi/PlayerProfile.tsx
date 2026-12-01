@@ -880,18 +880,41 @@ export function RankingsPage({ S }: { S: AppContextProps }) {
                     <p className="n font-extrabold text-lg text-[#10B981]">{matchedUser.gp ?? 0}</p>
                   </div>
                 </div>
-                {activeTeams.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {activeTeams.map((t) => (
-                      <span
-                        key={t.id}
-                        className="px-2.5 py-1 rounded-lg bg-[#111317] text-white text-[11px] font-extrabold"
-                      >
-                        Time Oficial ({t.modality}): {t.name}
-                      </span>
-                    ))}
-                  </div>
-                )}
+                {(() => {
+                  const basePid = matchedUser.basePartnerId || matchedUser.base_partner_id;
+                  const baseCenter = basePid
+                    ? S.partners.find((p) => p.id === basePid)
+                    : null;
+                  const latestEval = matchedUser.evalHistory?.[0];
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {baseCenter && (
+                        <span className="px-2.5 py-1 rounded-lg bg-[#FFF4EE] border border-[#FF5400]/25 text-[#FF5400] text-[11px] font-extrabold">
+                          Centro Oficial: {baseCenter.name}
+                        </span>
+                      )}
+                      {hasEvaluatedOvr(matchedUser) ? (
+                        <span className="px-2.5 py-1 rounded-lg bg-[#ECFDF5] border border-[#10B981]/25 text-[#047857] text-[11px] font-extrabold">
+                          OVR Verificado
+                          {latestEval?.partnerName ? ` · ${latestEval.partnerName}` : ""}
+                          {latestEval?.date ? ` (${latestEval.date})` : ""}
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-1 rounded-lg bg-[#F4F5F7] text-[#6E7381] text-[11px] font-bold">
+                          OVR não avaliado (???)
+                        </span>
+                      )}
+                      {activeTeams.map((t) => (
+                        <span
+                          key={t.id}
+                          className="px-2.5 py-1 rounded-lg bg-[#111317] text-white text-[11px] font-extrabold"
+                        >
+                          Time Oficial ({t.modality}): {t.name}
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })()}
                 <RadarHabilidades u={matchedUser} selectedKey="" onSelectCat={() => {}} />
               </div>
             );

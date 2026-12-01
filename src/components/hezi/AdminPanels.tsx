@@ -1329,8 +1329,7 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
                Gestão de Usuários no Geral ({generalUsers.length})
             </p>
             <p className="text-xs text-[#6E7381]">
-              Usuários comuns e professores separados da aba de Assinantes. Promova
-              para Professor, ative assinatura de Assinante ou crie contas de teste.
+              Gerencie atletas, vínculos com Centros Oficiais, permissões de gestor/moderador ou crie contas de teste.
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -1775,40 +1774,20 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
                         </select>
                       </div>
 
-                      <div className="flex gap-2">
-                    <div className="flex-1">
-                      <label className="block text-[10px] font-extrabold uppercase text-[#6E7381] mb-1">
-                        Status (st)
-                      </label>
-                      <select
-                        value={x.st || "pendente"}
-                        onChange={(e) => {
-                          const nextSt = e.target.value as "ativo" | "pendente" | "ex_aluno";
-                          S.upd(x.id, { st: nextSt });
-                          S.say(`Status de ${x.nome}: ${nextSt}`);
-                        }}
-                        className="w-full bg-[#F4F5F7] border border-[#EAEBEF] rounded-lg px-2 py-1.5 text-xs font-bold text-[#111317]"
-                      >
-                        <option value="ativo">Ativo</option>
-                        <option value="pendente">Pendente</option>
-                        <option value="ex_aluno">Ex-Aluno</option>
-                      </select>
-                    </div>
-                    <div className="w-20">
-                      <label className="block text-[10px] font-extrabold uppercase text-[#6E7381] mb-1">
-                        Ofensiva
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={x.of ?? 0}
-                        onChange={(e) =>
-                          S.upd(x.id, { of: Math.max(0, Number(e.target.value) || 0) })
-                        }
-                        className="w-full bg-[#F4F5F7] border border-[#EAEBEF] rounded-lg px-2 py-1.5 text-xs font-bold text-[#111317]"
-                      />
-                    </div>
-                  </div>
+                      <div>
+                        <label className="block text-[10px] font-extrabold uppercase text-[#6E7381] mb-1">
+                          Ofensiva (sem.)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={x.of ?? 0}
+                          onChange={(e) =>
+                            S.upd(x.id, { of: Math.max(0, Number(e.target.value) || 0) })
+                          }
+                          className="w-full bg-[#F4F5F7] border border-[#EAEBEF] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#111317]"
+                        />
+                      </div>
                     </div>
                   );
                 })()}
@@ -2740,66 +2719,71 @@ export function Eventos({ S }: { S: AppContextProps }) {
         const eventHistory = useHeziPlatform.getState().eventHistory || [];
         if (eventHistory.length === 0) return null;
         return (
-          <div className="space-y-3 pt-2">
-            <h3 className="font-extrabold text-sm text-[#111317] uppercase tracking-wider px-1">
-               Histórico de Eventos ({eventHistory.length})
-            </h3>
-            {eventHistory.map((h) => (
-              <div key={h.id} className={C + " p-4 space-y-2.5"}>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-extrabold text-sm text-[#111317]">{h.title}</p>
-                    <p className="text-xs text-[#6E7381]">
-                      {h.tp} · {h.q} · {h.l}
-                    </p>
-                    <p className="text-[11px] text-[#9CA3AF]">
-                      Encerrado em {new Date(h.endedAt).toLocaleString("pt-BR")}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (window.confirm(`Excluir "${h.title}" do histórico?`)) {
-                        useHeziPlatform.getState().deleteEventHistory(h.id);
-                        S.say("Registro removido do histórico.");
-                      }
-                    }}
-                    className="text-xs font-bold text-[#EF4444] hover:bg-[#FEF2F2] px-2.5 py-1 rounded-lg transition"
-                  >
-                    Excluir
-                  </button>
-                </div>
-
-                {h.teamRanking && h.teamRanking.length > 0 && (
-                  <div className="bg-[#FFF4EE] rounded-xl p-2.5 space-y-1">
-                    <p className="text-[11px] font-extrabold text-[#FF5400] uppercase">
-                       Times com Mais Vitórias
-                    </p>
-                    <div className="flex flex-col gap-1.5">
-                      {h.teamRanking.map((tr, idx) => (
-                        <span
-                          key={tr.teamName + idx}
-                          className="text-xs font-bold bg-white border border-[#FF5400]/20 text-[#111317] px-2.5 py-1 rounded-lg flex items-center justify-between"
-                        >
-                          <span>{idx + 1}º {tr.teamName}</span>
-                          <span className="n font-extrabold text-[#FF5400]">{tr.wins}V ({tr.games}J)</span>
-                        </span>
-                      ))}
+          <details className={C + " p-4 space-y-3"}>
+            <summary className="cursor-pointer list-none flex items-center justify-between gap-2 font-extrabold text-sm text-[#111317] uppercase tracking-wider">
+              <span>Histórico de Eventos ({eventHistory.length})</span>
+              <span className="text-[11px] font-bold normal-case text-[#FF5400]">
+                Expandir / Recolher →
+              </span>
+            </summary>
+            <div className="space-y-3 pt-2">
+              {eventHistory.map((h) => (
+                <div key={h.id} className="rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-extrabold text-sm text-[#111317]">{h.title}</p>
+                      <p className="text-xs text-[#6E7381]">
+                        {h.tp} · {h.q} · {h.l}
+                      </p>
+                      <p className="text-[11px] text-[#9CA3AF]">
+                        Encerrado em {new Date(h.endedAt).toLocaleString("pt-BR")}
+                      </p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`Excluir "${h.title}" do histórico?`)) {
+                          useHeziPlatform.getState().deleteEventHistory(h.id);
+                          S.say("Registro removido do histórico.");
+                        }
+                      }}
+                      className="text-xs font-bold text-[#EF4444] hover:bg-[#FEF2F2] px-2.5 py-1 rounded-lg transition"
+                    >
+                      Excluir
+                    </button>
                   </div>
-                )}
 
-                <div>
-                  <p className="text-[11px] font-bold text-[#6E7381] mb-1">
-                     Participantes ({h.participants.length}):
-                  </p>
-                  <p className="text-xs text-[#111317]">
-                    {h.participants.length > 0 ? h.participants.join(", ") : "Nenhum participante registrado."}
-                  </p>
+                  {h.teamRanking && h.teamRanking.length > 0 && (
+                    <div className="bg-[#FFF4EE] rounded-xl p-2.5 space-y-1">
+                      <p className="text-[11px] font-extrabold text-[#FF5400] uppercase">
+                        Times com Mais Vitórias
+                      </p>
+                      <div className="flex flex-col gap-1.5">
+                        {h.teamRanking.map((tr, idx) => (
+                          <span
+                            key={tr.teamName + idx}
+                            className="text-xs font-bold bg-white border border-[#FF5400]/20 text-[#111317] px-2.5 py-1 rounded-lg flex items-center justify-between"
+                          >
+                            <span>{idx + 1}º {tr.teamName}</span>
+                            <span className="n font-extrabold text-[#FF5400]">{tr.wins}V ({tr.games}J)</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <p className="text-[11px] font-bold text-[#6E7381] mb-1">
+                      Participantes ({h.participants.length}):
+                    </p>
+                    <p className="text-xs text-[#111317]">
+                      {h.participants.length > 0 ? h.participants.join(", ") : "Nenhum participante registrado."}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          </details>
         );
       })()}
     </div>
@@ -3225,7 +3209,7 @@ export function BancoDados({ S }: { S: AppContextProps }) {
       {/* Histórico de Avaliações gravado na tabela evaluations_history */}
       <div className={C + " p-4 space-y-2.5"}>
         <p className="font-extrabold text-sm text-[#111317]">
-           Histórico no Banco (`evaluations_history`)
+          Histórico de Avaliações (evaluations_history)
         </p>
         {!info || info.recentEvaluations.length === 0 ? (
           <p className="text-xs text-[#6E7381]">
