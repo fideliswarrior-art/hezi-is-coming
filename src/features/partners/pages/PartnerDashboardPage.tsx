@@ -1209,20 +1209,24 @@ export function PartnerDashboardPage({
 
         {/* PILAR 2: TURMAS & CHAMADA */}
         {tab === "turmas" && (activeHeziPartner ? activeHeziPartner.modules?.training === true : activePartner.partner_tier === "qualified") && (() => {
-          const baseSlots: HeziPartnerTrainingSlot[] =
-            activeHeziPartner?.trainingSlots && activeHeziPartner.trainingSlots.length > 0
-              ? activeHeziPartner.trainingSlots
-              : trainingSlots
-                  .filter((sl) => sl.partner_id === activePartner.id)
-                  .map((sl) => ({
-                    id: sl.id,
-                    title: sl.title,
-                    weekday: sl.weekday,
-                    start_time: sl.start_time,
-                    end_time: sl.end_time,
-                    max_capacity: sl.max_capacity,
-                    is_active: sl.is_active,
-                  }));
+          const baseSlotsMap = new Map<string, HeziPartnerTrainingSlot>();
+          for (const sl of activeHeziPartner?.trainingSlots || []) {
+            baseSlotsMap.set(sl.id, sl);
+          }
+          for (const sl of trainingSlots) {
+            if (sl.partner_id === activePartner.id && !baseSlotsMap.has(sl.id)) {
+              baseSlotsMap.set(sl.id, {
+                id: sl.id,
+                title: sl.title,
+                weekday: sl.weekday,
+                start_time: sl.start_time,
+                end_time: sl.end_time,
+                max_capacity: sl.max_capacity,
+                is_active: sl.is_active,
+              });
+            }
+          }
+          const baseSlots: HeziPartnerTrainingSlot[] = Array.from(baseSlotsMap.values());
           return (
           <div className="space-y-4">
             <form

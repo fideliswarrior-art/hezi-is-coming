@@ -956,7 +956,7 @@ function HeziSuperApp() {
       setCad(true);
       say(`Crie sua conta para solicitar entrada na turma de ${partner.name}!`);
     }
-  }, [me?.id]);
+  }, [me?.id, partners?.length]);
 
   const S: AppContextProps = {
     users,
