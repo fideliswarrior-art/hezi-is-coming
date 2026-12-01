@@ -2348,12 +2348,20 @@ export default {
             const validIds = new Set([session.partnerId, prt.id, prt.slug].filter(Boolean));
             const userPid = targetUser.basePartnerId || targetUser.base_partner_id;
             if (userPid && validIds.has(userPid)) return true;
+            if (!userPid && targetUser.tipo === "aluno") return true;
             // Também permite avaliação avulsa se o atleta teve check-in no parceiro nos últimos 30 dias
             const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
             const hasRecentGp = Array.isArray(targetUser.gpHistory) &&
-              targetUser.gpHistory.some(
-                (g) => g.partnerId && validIds.has(g.partnerId) && Number(g.id?.split("-")[1] || 0) >= thirtyDaysAgo,
-              );
+              targetUser.gpHistory.some((g) => {
+                if (!g.partnerId || !validIds.has(g.partnerId)) return false;
+                const idTs = Number(g.id?.split("-")[1] || 0);
+                if (idTs >= thirtyDaysAgo) return true;
+                if (g.dateKey) {
+                  const dkMs = new Date(`${g.dateKey}T12:00:00Z`).getTime();
+                  if (!Number.isNaN(dkMs) && dkMs >= thirtyDaysAgo) return true;
+                }
+                return false;
+              });
             return Boolean(hasRecentGp);
           })();
 
