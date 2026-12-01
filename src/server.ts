@@ -24,6 +24,9 @@ import { hashPassword, isPasswordHashed, verifyPassword } from "./lib/hezi/secur
 import {
   buildDefaultGpConfig,
   computeServerOvrEvaluation,
+  computeServerOvrV2Evaluation,
+  type OvrV2Raw,
+  type OvrV2MissPattern,
   getBrazilDateKey,
   getUserHpFromLedger,
   getUserSeasonGp,
@@ -2286,7 +2289,7 @@ export default {
         );
       }
 
-      // 5c4. Server-validated /20 OVR Evaluation (/api/hezi/ovr/evaluate)
+      // 5c4. Server-validated OVR Evaluation v1 & v2 (/api/hezi/ovr/evaluate)
       if (url.pathname === "/api/hezi/ovr/evaluate" && request.method === "POST") {
         const session = getSessionFromRequest(request);
         if (!session) {
@@ -2299,11 +2302,16 @@ export default {
         const body = (await request.json().catch(() => ({}))) as {
           userId?: number;
           partnerId?: string;
+          version?: 1 | 2;
           r?: Record<string, number | null | undefined>;
+          rawV2?: Partial<OvrV2Raw>;
+          missPattern?: OvrV2MissPattern;
+          dominantHand?: "destro" | "canhoto";
           nota?: string;
           cycle?: string;
         };
-        if (typeof body.userId !== "number" || !body.r) {
+        const isV2 = body.version === 2 || Boolean(body.rawV2);
+        if (typeof body.userId !== "number" || (!isV2 && !body.r) || (isV2 && !body.rawV2)) {
           return new Response(JSON.stringify({ ok: false, error: "invalid_payload" }), {
             status: 400,
             headers: { "content-type": "application/json", "cache-control": "no-store" },
@@ -2349,23 +2357,140 @@ export default {
           });
         }
 
-        const result = computeServerOvrEvaluation(
-          targetUser,
-          body.r,
-          body.nota || "",
-          body.cycle || "Mensal",
-        );
         const nowTs = Date.now();
-        const updatedUser: HeziUser = {
-          ...targetUser,
-          sub: result.nextSub,
-          r: result.sanitizedR,
-          bd: result.nextBd,
-          ev: { d: result.evalDate, c: body.cycle || "Mensal" },
-          nota: (body.nota || "").trim(),
-          evalDraft: undefined,
-          evalHistory: [result.evalEntry, ...(targetUser.evalHistory || [])],
-        };
+        const existingHistory = Array.isArray(targetUser.evalHistory) ? targetUser.evalHistory : [];
+        const latestEval = existingHistory[0];
+        const latestPartnerId = latestEval?.partnerId || (session.role === "partner" ? session.partnerId : "hezi");
+        const currentPartnerId = body.partnerId || (session.role === "partner" ? session.partnerId : "hezi");
+        const latestMs =
+          typeof latestEval?.timestamp === "number" ? latestEval.timestamp : 0;
+        const isWithin24hSamePartner = Boolean(
+          latestEval &&
+            latestMs > 0 &&
+            nowTs - latestMs <= 24 * 60 * 60 * 1000 &&
+            latestPartnerId === currentPartnerId,
+        );
+
+        let updatedUser: HeziUser;
+        let prevOvr: number;
+        let nextOvr: number;
+
+        if (isV2 && body.rawV2) {
+          const raw = body.rawV2;
+          const numericValues = [
+            raw.t1_verticalJumpCm,
+            raw.t2_sprint34Sec,
+            raw.t3_laneAgilitySec,
+            raw.t4_slalomSec,
+            raw.t5_finishRight,
+            raw.t5_finishLeft,
+            raw.t6_passRight,
+            raw.t6_passLeft,
+            raw.t7_readReact,
+            raw.t8_midRange,
+            raw.t9_threePt,
+            raw.t10_freeThrow,
+          ].filter((v) => typeof v === "number" && Number.isFinite(v));
+
+          if (numericValues.length === 0) {
+            return new Response(
+              JSON.stringify({ ok: false, error: "empty_v2_evaluation" }),
+              {
+                status: 400,
+                headers: { "content-type": "application/json", "cache-control": "no-store" },
+              },
+            );
+          }
+
+          const outOfRange =
+            (typeof raw.t1_verticalJumpCm === "number" && (raw.t1_verticalJumpCm < 10 || raw.t1_verticalJumpCm > 150)) ||
+            (typeof raw.t2_sprint34Sec === "number" && (raw.t2_sprint34Sec <= 0 || raw.t2_sprint34Sec > 120)) ||
+            (typeof raw.t3_laneAgilitySec === "number" && (raw.t3_laneAgilitySec <= 0 || raw.t3_laneAgilitySec > 120)) ||
+            (typeof raw.t4_slalomSec === "number" && (raw.t4_slalomSec <= 0 || raw.t4_slalomSec > 120)) ||
+            (typeof raw.t5_finishRight === "number" && (raw.t5_finishRight < 0 || raw.t5_finishRight > 10)) ||
+            (typeof raw.t5_finishLeft === "number" && (raw.t5_finishLeft < 0 || raw.t5_finishLeft > 10)) ||
+            (typeof raw.t6_passRight === "number" && (raw.t6_passRight < 0 || raw.t6_passRight > 5)) ||
+            (typeof raw.t6_passLeft === "number" && (raw.t6_passLeft < 0 || raw.t6_passLeft > 5)) ||
+            (typeof raw.t7_readReact === "number" && (raw.t7_readReact < 0 || raw.t7_readReact > 10)) ||
+            (typeof raw.t8_midRange === "number" && (raw.t8_midRange < 0 || raw.t8_midRange > 10)) ||
+            (typeof raw.t9_threePt === "number" && (raw.t9_threePt < 0 || raw.t9_threePt > 10)) ||
+            (typeof raw.t10_freeThrow === "number" && (raw.t10_freeThrow < 0 || raw.t10_freeThrow > 10));
+
+          if (outOfRange) {
+            return new Response(
+              JSON.stringify({ ok: false, error: "v2_value_out_of_range" }),
+              {
+                status: 400,
+                headers: { "content-type": "application/json", "cache-control": "no-store" },
+              },
+            );
+          }
+
+          const isFirstEval =
+            existingHistory.length === 0 ||
+            (isWithin24hSamePartner && existingHistory.length === 1);
+          const baseSubOverride =
+            isWithin24hSamePartner && latestEval?.previousSub
+              ? latestEval.previousSub
+              : undefined;
+
+          const result = computeServerOvrV2Evaluation(targetUser, raw, {
+            missPattern: body.missPattern,
+            dominantHand: body.dominantHand || targetUser.dominantHand || "destro",
+            nota: body.nota || "",
+            cycle: body.cycle || "Combine v2",
+            isFirstEvaluation: isFirstEval,
+            baseSubOverride,
+          });
+
+          const prtObj = partnersList.find((p) => p.id === currentPartnerId);
+          const entryWithMeta = {
+            ...result.evalEntry,
+            id: isWithin24hSamePartner && latestEval ? latestEval.id : result.evalEntry.id,
+            partnerId: currentPartnerId,
+            partnerName: prtObj?.name || (currentPartnerId === "hezi" ? "HEZI FAM" : undefined),
+            timestamp:
+              isWithin24hSamePartner && latestEval?.timestamp
+                ? latestEval.timestamp
+                : nowTs,
+          };
+
+          prevOvr = result.prevOvr;
+          nextOvr = result.nextOvr;
+          updatedUser = {
+            ...targetUser,
+            dominantHand: body.dominantHand || targetUser.dominantHand || "destro",
+            sub: result.nextSub,
+            bd: result.nextBd,
+            ev: { d: result.evalDate, c: body.cycle || "Combine v2" },
+            nota: (body.nota || "").trim(),
+            evalDraft: undefined,
+            evalHistory:
+              isWithin24hSamePartner && latestEval
+                ? [entryWithMeta, ...existingHistory.slice(1)]
+                : [entryWithMeta, ...existingHistory],
+          };
+        } else {
+          const result = computeServerOvrEvaluation(
+            targetUser,
+            body.r!,
+            body.nota || "",
+            body.cycle || "Mensal",
+          );
+          prevOvr = result.prevOvr;
+          nextOvr = result.nextOvr;
+          updatedUser = {
+            ...targetUser,
+            sub: result.nextSub,
+            r: result.sanitizedR,
+            bd: result.nextBd,
+            ev: { d: result.evalDate, c: body.cycle || "Mensal" },
+            nota: (body.nota || "").trim(),
+            evalDraft: undefined,
+            evalHistory: [result.evalEntry, ...existingHistory],
+          };
+        }
+
         const nextUsers = usersList.map((u) => (u.id === targetUser.id ? updatedUser : u));
         const nextHezi = { ...current.hezi, users: nextUsers, lastModified: nowTs };
         saveHeziStateToDb(nextHezi, nowTs);
@@ -2374,8 +2499,8 @@ export default {
         return new Response(
           JSON.stringify({
             ok: true,
-            prevOvr: result.prevOvr,
-            nextOvr: result.nextOvr,
+            prevOvr,
+            nextOvr,
             user: updatedUser,
             updatedAt: nowTs,
           }),

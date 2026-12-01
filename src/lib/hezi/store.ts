@@ -147,13 +147,13 @@ export const CATS: CategoryDef[] = [
 ];
 
 export const W: Record<CatKey, number> = {
-  ban: 0.15,
   arr: 0.25,
-  cb: 0.15,
-  pla: 0.15,
+  ban: 0.15,
   def: 0.15,
+  pla: 0.13,
+  cb: 0.12,
   fis: 0.1,
-  qi: 0.05,
+  qi: 0.1,
 };
 
 export const BN = ["Bloqueado", "Bronze", "Prata", "Ouro"];
@@ -521,6 +521,58 @@ export function suggestPartnerGpConfig(input: {
   });
 }
 
+export type MissTag = "curto" | "longo" | "esquerda" | "direita";
+
+export interface OvrV2Raw {
+  t1_verticalJumpCm: number | null;
+  t2_sprint34Sec: number | null;
+  t3_laneAgilitySec: number | null;
+  t3_laneAgilityPenalties: number;
+  t4_slalomSec: number | null;
+  t4_slalomDrops: number;
+  t5_finishRight: number | null;
+  t5_finishLeft: number | null;
+  t6_passRight: number | null;
+  t6_passLeft: number | null;
+  t7_readReact: number | null;
+  t8_midRange: number | null;
+  t9_threePt: number | null;
+  t10_freeThrow: number | null;
+}
+
+export interface OvrV2MissPattern {
+  mid?: MissTag | null;
+  three?: MissTag | null;
+  ft?: MissTag | null;
+}
+
+export interface OvrDiagnosticTip {
+  code: string;
+  category: "arr" | "ban" | "pla";
+  title: string;
+  advice: string;
+  drill: string;
+}
+
+export function createEmptyOvrV2Raw(): OvrV2Raw {
+  return {
+    t1_verticalJumpCm: null,
+    t2_sprint34Sec: null,
+    t3_laneAgilitySec: null,
+    t3_laneAgilityPenalties: 0,
+    t4_slalomSec: null,
+    t4_slalomDrops: 0,
+    t5_finishRight: null,
+    t5_finishLeft: null,
+    t6_passRight: null,
+    t6_passLeft: null,
+    t7_readReact: null,
+    t8_midRange: null,
+    t9_threePt: null,
+    t10_freeThrow: null,
+  };
+}
+
 export interface HeziUser {
   id: number;
   tipo: "aluno" | "jogador" | "professor" | "partner";
@@ -555,12 +607,17 @@ export interface HeziUser {
   dominantHand?: "destro" | "canhoto";
   evalDraft?: {
     partnerId?: string;
-    r: Record<string, number>;
+    version?: 1 | 2;
+    r?: Record<string, number>;
+    rawV2?: OvrV2Raw;
+    missPattern?: OvrV2MissPattern;
+    dominantHand?: "destro" | "canhoto";
     nota?: string;
     updatedAt: string;
   };
   evalHistory?: {
     id: string;
+    version?: 1 | 2;
     date: string;
     cycle: string;
     prevOvr: number;
@@ -570,7 +627,11 @@ export interface HeziUser {
     partnerId?: string;
     partnerName?: string;
     timestamp?: number;
+    dominantHand?: "destro" | "canhoto";
     r?: Record<string, number>;
+    rawV2?: OvrV2Raw;
+    missPattern?: OvrV2MissPattern;
+    diagnostics?: OvrDiagnosticTip[];
     bd?: BadgeState;
     nota?: string;
   }[];
@@ -923,6 +984,289 @@ export function computeServerOvrEvaluation(
     nextBd,
     evalEntry,
     evalDate,
+  };
+}
+
+const clampOvr = (val: number, min = 50, max = 99) =>
+  Math.min(max, Math.max(min, Math.round(val)));
+
+const normHigh = (x: number, min: number, max: number) =>
+  clampOvr(50 + 49 * ((x - min) / (max - min)));
+
+const normLow = (t: number, min: number, max: number) =>
+  clampOvr(50 + 49 * ((max - t) / (max - min)));
+
+export function buildV2Diagnostics(
+  rawV2: OvrV2Raw,
+  missPattern?: OvrV2MissPattern,
+): OvrDiagnosticTip[] {
+  const tips: OvrDiagnosticTip[] = [];
+  const tags = [missPattern?.mid, missPattern?.three, missPattern?.ft].filter(
+    (t): t is MissTag => Boolean(t),
+  );
+
+  if (tags.includes("curto")) {
+    tips.push({
+      code: "miss_short",
+      category: "arr",
+      title: "Arremesso Curto",
+      advice:
+        "Aumente o impulso das pernas na subida e complete a extensão do cotovelo com o punho quebrado (follow-through) até o aro.",
+      drill: "10x Form Shooting a 1,5m focando em elevar o cotovelo acima da sobrancelha.",
+    });
+  }
+  if (tags.includes("longo")) {
+    tips.push({
+      code: "miss_long",
+      category: "arr",
+      title: "Trajetória Reta / Longa",
+      advice:
+        "Eleve o arco da bola (> 45°) e estabilize o tronco na aterrissagem para evitar empurrar o arremesso para frente.",
+      drill: "20 arremessos de meia distância buscando entrada limpa (swish) com arco alto.",
+    });
+  }
+  if (tags.includes("esquerda") || tags.includes("direita")) {
+    tips.push({
+      code: "miss_lateral",
+      category: "arr",
+      title: "Desvio Lateral no Arremesso",
+      advice:
+        "Alinhe o cotovelo da mão de arremesso com a cesta e mantenha a mão de apoio neutra sem empurrar a bola na soltura.",
+      drill: "Form Shooting com 1 mão a 1m da cesta (3 séries de 10 acertos).",
+    });
+  }
+
+  if (
+    typeof rawV2.t5_finishRight === "number" &&
+    typeof rawV2.t5_finishLeft === "number" &&
+    Math.abs(rawV2.t5_finishRight - rawV2.t5_finishLeft) > 2
+  ) {
+    tips.push({
+      code: "asym_finish",
+      category: "ban",
+      title: "Assimetria na Finalização",
+      advice:
+        "Diferença superior a 2 acertos entre as mãos reduz suas opções contra defensores que fecham seu lado dominante.",
+      drill: "Mikan Drill alternado (3 séries de 30s) focando na mão não-dominante.",
+    });
+  }
+
+  if (
+    typeof rawV2.t6_passRight === "number" &&
+    typeof rawV2.t6_passLeft === "number" &&
+    Math.abs(rawV2.t6_passRight - rawV2.t6_passLeft) > 1
+  ) {
+    tips.push({
+      code: "asym_pass",
+      category: "pla",
+      title: "Assimetria no Passe em Movimento",
+      advice:
+        "Trabalhe a saída de passe com a mão não-dominante em velocidade para não telegrafar a leitura contra pressão.",
+      drill: "Passes de parede/dupla em deslocamento usando apenas a mão não-dominante (3x 20 reps).",
+    });
+  }
+
+  return tips;
+}
+
+export function computeServerOvrV2Evaluation(
+  u: HeziUser,
+  rawInput: Partial<OvrV2Raw>,
+  options?: {
+    missPattern?: OvrV2MissPattern;
+    dominantHand?: "destro" | "canhoto";
+    nota?: string;
+    cycle?: string;
+    isFirstEvaluation?: boolean;
+    baseSubOverride?: Record<CatKey, number>;
+  },
+) {
+  const rawV2: OvrV2Raw = {
+    ...createEmptyOvrV2Raw(),
+    ...rawInput,
+    t3_laneAgilityPenalties: Math.max(0, Math.round(rawInput.t3_laneAgilityPenalties ?? 0)),
+    t4_slalomDrops: Math.max(0, Math.round(rawInput.t4_slalomDrops ?? 0)),
+  };
+
+  const domHand: "destro" | "canhoto" =
+    options?.dominantHand || u.dominantHand || "destro";
+
+  const currentSub = options?.baseSubOverride || u.sub || baseSub;
+  const currentBd = u.bd || B0();
+
+  const isFirst =
+    typeof options?.isFirstEvaluation === "boolean"
+      ? options.isFirstEvaluation
+      : !u.evalHistory || u.evalHistory.length === 0;
+
+  // Scores brutos por categoria (null = não testado)
+  const catScores: Record<CatKey, number | null> = {
+    fis: null,
+    def: null,
+    cb: null,
+    ban: null,
+    pla: null,
+    qi: null,
+    arr: null,
+  };
+
+  // Físico: T1 (Salto cm) + T2 (Sprint 3/4 s)
+  const fisParts: number[] = [];
+  if (typeof rawV2.t1_verticalJumpCm === "number") {
+    fisParts.push(normHigh(rawV2.t1_verticalJumpCm, 25, 85));
+  }
+  if (typeof rawV2.t2_sprint34Sec === "number") {
+    fisParts.push(normLow(rawV2.t2_sprint34Sec, 3.1, 4.6));
+  }
+  if (fisParts.length > 0) {
+    catScores.fis = Math.round(fisParts.reduce((a, b) => a + b, 0) / fisParts.length);
+  }
+
+  // Defesa: T3 (Lane Agility + penalidades de +1.0s)
+  if (typeof rawV2.t3_laneAgilitySec === "number") {
+    const t3Eff = rawV2.t3_laneAgilitySec + rawV2.t3_laneAgilityPenalties * 1.0;
+    catScores.def = normLow(t3Eff, 10.8, 15.5);
+  }
+
+  // Controle de Bola: T4 (Slalom + quedas de +1.5s)
+  if (typeof rawV2.t4_slalomSec === "number") {
+    const t4Eff = rawV2.t4_slalomSec + rawV2.t4_slalomDrops * 1.5;
+    catScores.cb = normLow(t4Eff, 10.5, 18.0);
+  }
+
+  // Finalização: T5 (Direita / Esquerda 0..10)
+  const hasT5R = typeof rawV2.t5_finishRight === "number";
+  const hasT5L = typeof rawV2.t5_finishLeft === "number";
+  if (hasT5R && hasT5L) {
+    const dom = domHand === "canhoto" ? rawV2.t5_finishLeft! : rawV2.t5_finishRight!;
+    const nonDom = domHand === "canhoto" ? rawV2.t5_finishRight! : rawV2.t5_finishLeft!;
+    const d = Math.abs(dom - nonDom);
+    const pBan = d > 2 ? (d - 2) * 2.5 : 0;
+    catScores.ban = clampOvr(
+      normHigh(dom, 2, 10) * 0.6 + normHigh(nonDom, 2, 10) * 0.4 - pBan,
+    );
+  } else if (hasT5R || hasT5L) {
+    const avail = hasT5R ? rawV2.t5_finishRight! : rawV2.t5_finishLeft!;
+    catScores.ban = normHigh(avail, 2, 10);
+  }
+
+  // Criação / Passes: T6 (Direita / Esquerda 0..5)
+  const hasT6R = typeof rawV2.t6_passRight === "number";
+  const hasT6L = typeof rawV2.t6_passLeft === "number";
+  if (hasT6R && hasT6L) {
+    const dom = domHand === "canhoto" ? rawV2.t6_passLeft! : rawV2.t6_passRight!;
+    const nonDom = domHand === "canhoto" ? rawV2.t6_passRight! : rawV2.t6_passLeft!;
+    const d = Math.abs(dom - nonDom);
+    const pPla = d > 1 ? (d - 1) * 3.0 : 0;
+    catScores.pla = clampOvr(
+      normHigh(dom, 1, 5) * 0.6 + normHigh(nonDom, 1, 5) * 0.4 - pPla,
+    );
+  } else if (hasT6R || hasT6L) {
+    const avail = hasT6R ? rawV2.t6_passRight! : rawV2.t6_passLeft!;
+    catScores.pla = normHigh(avail, 1, 5);
+  }
+
+  // QI de Jogo: T7 (Read & React 0..10)
+  if (typeof rawV2.t7_readReact === "number") {
+    catScores.qi = normHigh(rawV2.t7_readReact, 2, 10);
+  }
+
+  // Arremesso: T8 (0.35), T9 (0.40), T10 (0.25)
+  const arrParts: Array<{ score: number; weight: number }> = [];
+  if (typeof rawV2.t8_midRange === "number") {
+    arrParts.push({ score: normHigh(rawV2.t8_midRange, 1, 8.5), weight: 0.35 });
+  }
+  if (typeof rawV2.t9_threePt === "number") {
+    arrParts.push({ score: normHigh(rawV2.t9_threePt, 0.5, 7.5), weight: 0.4 });
+  }
+  if (typeof rawV2.t10_freeThrow === "number") {
+    arrParts.push({ score: normHigh(rawV2.t10_freeThrow, 2, 9.5), weight: 0.25 });
+  }
+  if (arrParts.length > 0) {
+    const totalW = arrParts.reduce((a, p) => a + p.weight, 0);
+    catScores.arr = clampOvr(
+      arrParts.reduce((a, p) => a + p.score * p.weight, 0) / totalW,
+    );
+  }
+
+  const prevOvr = ovr(currentSub);
+  const nextSub = {} as Record<CatKey, number>;
+  let nextOvr: number;
+
+  if (isFirst) {
+    CATS.forEach((c) => {
+      const sc = catScores[c.k];
+      nextSub[c.k] = sc === null ? 65 : clampOvr(sc, 55, 78);
+    });
+    nextOvr = ovr(nextSub);
+  } else {
+    const rawPreviewSub = {} as Record<CatKey, number>;
+    CATS.forEach((c) => {
+      const baseVal = currentSub[c.k] ?? 65;
+      const sc = catScores[c.k];
+      rawPreviewSub[c.k] =
+        sc === null ? baseVal : Math.round(baseVal * 0.7 + sc * 0.3);
+    });
+    const rawNextOvr = ovr(rawPreviewSub);
+    const rawDelta = rawNextOvr - prevOvr;
+    const cappedDelta =
+      rawDelta > 0
+        ? Math.min(5, Math.max(1, Math.round((5 * rawDelta) / (rawDelta + 5))))
+        : rawDelta;
+    const scaleFactor = rawDelta > 0 ? cappedDelta / rawDelta : 1;
+
+    CATS.forEach((c) => {
+      const baseVal = currentSub[c.k] ?? 65;
+      const diff = rawPreviewSub[c.k] - baseVal;
+      nextSub[c.k] = clampOvr(baseVal + diff * scaleFactor, 50, 99);
+    });
+    nextOvr = Math.min(99, prevOvr + cappedDelta);
+  }
+
+  const nextBd = { ...currentBd };
+  CATS.forEach((c) => {
+    const nv = nextSub[c.k];
+    const b = currentBd[c.k] || { l: 0, s: 0 };
+    if (b.l < 3 && nv >= THR[b.l]) {
+      const s = b.s + 1;
+      nextBd[c.k] = s >= 2 ? { l: b.l + 1, s: 0 } : { l: b.l, s };
+    } else {
+      nextBd[c.k] = { l: b.l, s: 0 };
+    }
+  });
+
+  const diagnostics = buildV2Diagnostics(rawV2, options?.missPattern);
+  const nowTs = Date.now();
+  const evalDate = new Date(nowTs).toLocaleDateString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+  });
+
+  const evalEntry = {
+    id: `eval-${nowTs}`,
+    version: 2 as const,
+    date: evalDate,
+    cycle: options?.cycle || "Combine v2",
+    prevOvr,
+    nextOvr,
+    sub: nextSub,
+    previousSub: { ...currentSub },
+    dominantHand: domHand,
+    rawV2,
+    missPattern: options?.missPattern,
+    diagnostics,
+    bd: nextBd,
+    nota: (options?.nota || "").trim(),
+  };
+
+  return {
+    prevOvr,
+    nextOvr,
+    nextSub,
+    nextBd,
+    diagnostics,
+    evalEntry,
+    evalDate,
+    rawV2,
   };
 }
 
