@@ -23,7 +23,7 @@
 ### Parceiros & Treinos (`src/features/partners/`)
 - `pages/PartnerDashboardPage.tsx`: Painel unificado do parceiro em **4 Pilares**:
   1. `Eventos & Peladas`: criar `Pelada / Racha`, `Treino` (com seletor de Turma + repetição semanal), `Torneio Único`, `Circuito`, gerenciar fila/encerramento e `Histórico de Eventos` (botão + modal).
-  2. `Turmas & Chamada`: CRUD de turmas (`trainingSlots`), check-in diário (`Presença de Hoje`), vínculo de aluno.
+  2. `Turmas & Chamada`: CRUD de turmas (`trainingSlots`) e check-in diário (`Presença de Hoje`, direcionando convites de novos alunos para `Alunos & OVR`).
   3. `Alunos & OVR`: matrícula múltipla por turma (`enrolledSlotIds`), status (`regular`/`pendente`/`cancelada`), `Avaliar /20`, convite LGPD, entrega de prêmio do Hezi Pass.
   4. `Projeto & Hezi Pass`: identidade, endereço/Maps/horários (vitrine `/treinos`), e configuração do Hezi Pass do projeto.
 - `pages/TreinosPage.tsx`: Vitrine `/treinos` (lista e mapa dos centros qualificados).

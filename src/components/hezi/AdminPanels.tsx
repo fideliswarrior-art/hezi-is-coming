@@ -3412,6 +3412,7 @@ function ParceirosPanel({
               createdAt: 0,
               gpConfig: globalPassConfig,
             }}
+            submitLabel="Salvar Passe Global HEZI"
             onSave={(cfg) => {
               setGlobalPassConfig(cfg);
               S.say(`Passe Global HEZI (${cfg.seasonId}) atualizado!`);

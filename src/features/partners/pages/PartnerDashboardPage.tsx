@@ -1058,72 +1058,107 @@ export function PartnerDashboardPage({
                 Dados do Local &amp; Treinos (Vitrine /treinos)
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-[#6B7280] mb-1">
+                    Professor Responsável
+                  </label>
+                  <input
+                    type="text"
+                    value={editCoachName}
+                    onChange={(e) => setEditCoachName(e.target.value)}
+                    placeholder="Nome do Professor Responsável"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-[#6B7280] mb-1">
+                    WhatsApp de Matrícula
+                  </label>
+                  <input
+                    type="text"
+                    value={editWpp}
+                    onChange={(e) => setEditWpp(e.target.value)}
+                    placeholder="WhatsApp de matrícula (ex: 21999999999)"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-semibold"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[10px] font-black uppercase text-[#6B7280] mb-1">
+                  Endereço da Quadra
+                </label>
                 <input
                   type="text"
-                  value={editCoachName}
-                  onChange={(e) => setEditCoachName(e.target.value)}
-                  placeholder="Nome do Professor Responsável"
-                  className="px-3.5 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-semibold"
-                />
-                <input
-                  type="text"
-                  value={editWpp}
-                  onChange={(e) => setEditWpp(e.target.value)}
-                  placeholder="WhatsApp de matrícula (ex: 21999999999)"
-                  className="px-3.5 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-semibold"
+                  value={editAddress}
+                  onChange={(e) => setEditAddress(e.target.value)}
+                  placeholder="Endereço completo da quadra"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
                 />
               </div>
-              <input
-                type="text"
-                value={editAddress}
-                onChange={(e) => setEditAddress(e.target.value)}
-                placeholder="Endereço completo da quadra"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
-              />
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-[#6B7280] mb-1">
+                    Bairro
+                  </label>
+                  <input
+                    type="text"
+                    value={editNeighborhood}
+                    onChange={(e) => setEditNeighborhood(e.target.value)}
+                    placeholder="Bairro"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-[#6B7280] mb-1">
+                    Cidade
+                  </label>
+                  <input
+                    type="text"
+                    value={editCity}
+                    onChange={(e) => setEditCity(e.target.value)}
+                    placeholder="Cidade"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-[#6B7280] mb-1">
+                    Google Maps ou Coordenadas
+                  </label>
+                  <input
+                    type="text"
+                    value={editMapsText}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setEditMapsText(raw);
+                      const val = raw.trim();
+                      const atMatch = val.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+                      const plainMatch = val.match(/^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/);
+                      const m = atMatch || plainMatch;
+                      if (m) {
+                        setEditLat(m[1]);
+                        setEditLng(m[2]);
+                      } else if (!val) {
+                        setEditLat("");
+                        setEditLng("");
+                      }
+                    }}
+                    placeholder="Link do Google Maps ou lat, lng"
+                    className="w-full px-3 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[10px] font-black uppercase text-[#6B7280] mb-1">
+                  Resumo dos Horários (Vitrine /treinos)
+                </label>
                 <input
                   type="text"
-                  value={editNeighborhood}
-                  onChange={(e) => setEditNeighborhood(e.target.value)}
-                  placeholder="Bairro"
-                  className="px-3 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
-                />
-                <input
-                  type="text"
-                  value={editCity}
-                  onChange={(e) => setEditCity(e.target.value)}
-                  placeholder="Cidade"
-                  className="px-3 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
-                />
-                <input
-                  type="text"
-                  value={editMapsText}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setEditMapsText(raw);
-                    const val = raw.trim();
-                    const atMatch = val.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
-                    const plainMatch = val.match(/^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/);
-                    const m = atMatch || plainMatch;
-                    if (m) {
-                      setEditLat(m[1]);
-                      setEditLng(m[2]);
-                    } else if (!val) {
-                      setEditLat("");
-                      setEditLng("");
-                    }
-                  }}
-                  placeholder="Link do Google Maps ou lat, lng"
-                  className="px-3 py-2 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
+                  value={editSchedule}
+                  onChange={(e) => setEditSchedule(e.target.value)}
+                  placeholder="Resumo dos horários (ex: Terça e Quinta • 16:30 às 18:00)"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
                 />
               </div>
-              <input
-                type="text"
-                value={editSchedule}
-                onChange={(e) => setEditSchedule(e.target.value)}
-                placeholder="Resumo dos horários (ex: Terça e Quinta • 16:30 às 18:00)"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
-              />
             </div>
             )}
             <button
@@ -1133,20 +1168,42 @@ export function PartnerDashboardPage({
               Salvar Identidade
             </button>
           </form>
-          {activeHeziPartner?.modules?.heziPass && (
-            <div className="mt-4">
-              <PartnerGpConfigCard
-                partner={activeHeziPartner}
-                onSave={(gpConfig) => {
-                  updPartner(activeHeziPartner.id, { gpConfig });
-                  setFeedback({
-                    ok: true,
-                    msg: `Configuração do Hezi Pass de "${activeHeziPartner.name}" salva!`,
-                  });
-                }}
-              />
-            </div>
-          )}
+          {(activeHeziPartner
+            ? activeHeziPartner.modules?.heziPass === true
+            : activePartner.partner_tier === "qualified") && (() => {
+            const heziPassTarget: HeziPartner = activeHeziPartner || {
+              id: activePartner.id,
+              name: activePartner.name,
+              slug: activePartner.slug,
+              city: activePartner.city || "",
+              packageTier: "official_center",
+              active: true,
+              modules: { events: true, training: true, heziPass: true, ovr: true },
+              createdAt: Date.now(),
+            };
+            return (
+              <div className="mt-4">
+                <PartnerGpConfigCard
+                  partner={heziPassTarget}
+                  onSave={(gpConfig) => {
+                    if (activeHeziPartner) {
+                      updPartner(activeHeziPartner.id, { gpConfig });
+                    } else {
+                      useHeziPlatform.setState((s) => ({
+                        ...s,
+                        partners: [...s.partners, { ...heziPassTarget, gpConfig }],
+                        lastModified: Date.now(),
+                      }));
+                    }
+                    setFeedback({
+                      ok: true,
+                      msg: `Configuração do Hezi Pass de "${heziPassTarget.name}" salva!`,
+                    });
+                  }}
+                />
+              </div>
+            );
+          })()}
         </>
         )}
 
@@ -1419,72 +1476,17 @@ export function PartnerDashboardPage({
                 </select>
               </div>
 
-              <div className="bg-[#F8F9FA] border border-[#EAEBEF] rounded-xl p-2.5 space-y-2">
-                <p className="text-[11px] font-bold text-[#111317]">
-                  Vincular novo aluno ao projeto ({activePartner.name})
+              <div className="bg-[#F8F9FA] border border-[#EAEBEF] rounded-xl px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] text-[#6B7280] font-semibold">
+                  Para adicionar um novo aluno, envie um convite oficial (consentimento bidirecional).
                 </p>
-                <div className="flex gap-2">
-                  <input
-                    value={linkSearch}
-                    onChange={(e) => setLinkSearch(e.target.value)}
-                    placeholder="E-mail, @username ou WhatsApp do aluno..."
-                    className="flex-1 bg-white rounded-lg px-3 py-2 text-xs border border-[#EAEBEF] outline-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={linkingBusy || !linkSearch.trim()}
-                    onClick={async () => {
-                      setLinkingBusy(true);
-                      try {
-                        const resp = await fetch("/api/hezi/partner/link-student", {
-                          method: "POST",
-                          headers: { "content-type": "application/json" },
-                          body: JSON.stringify({
-                            partnerId: activePartner.id,
-                            identifier: linkSearch.trim(),
-                          }),
-                        });
-                        const data = (await resp.json().catch(() => ({}))) as {
-                          ok?: boolean;
-                          error?: string;
-                          user?: (typeof users)[number];
-                        };
-                        if (!resp.ok || !data.ok || !data.user) {
-                          setFeedback({
-                            ok: false,
-                            msg:
-                              data.error === "student_not_found"
-                                ? "Nenhum atleta encontrado com esse e-mail, @username ou WhatsApp."
-                                : data.error === "already_linked_to_other_partner"
-                                  ? "Este aluno já está vinculado a outro projeto ativo."
-                                  : `Erro ao vincular aluno (${data.error || resp.status}).`,
-                          });
-                          return;
-                        }
-                        const exists = users.some((x) => x.id === data.user!.id);
-                        if (exists) {
-                          updUser(data.user.id, data.user);
-                        } else {
-                          useHeziPlatform.setState((s) => ({
-                            ...s,
-                            users: [...s.users, data.user!],
-                            lastModified: Date.now(),
-                          }));
-                        }
-                        setLinkSearch("");
-                        setFeedback({
-                          ok: true,
-                          msg: `${data.user.nome} vinculado a ${activePartner.name}!`,
-                        });
-                      } finally {
-                        setLinkingBusy(false);
-                      }
-                    }}
-                    className="px-3 py-2 rounded-lg bg-[#111317] text-white text-[11px] font-extrabold shrink-0 disabled:opacity-50"
-                  >
-                    {linkingBusy ? "Vinculando..." : "+ Vincular"}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab("avaliar")}
+                  className="px-3 py-1.5 rounded-lg bg-[#111317] text-white text-[11px] font-extrabold hover:bg-[#FF5500] transition shrink-0"
+                >
+                  Ir para Alunos &amp; Convite →
+                </button>
               </div>
 
               {users.filter((u) => u.basePartnerId === activePartner.id || u.base_partner_id === activePartner.id).length === 0 ? (

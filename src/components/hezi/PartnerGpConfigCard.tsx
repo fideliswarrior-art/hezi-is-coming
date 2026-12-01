@@ -11,11 +11,13 @@ import {
 interface PartnerGpConfigCardProps {
   partner: HeziPartner;
   onSave: (gpConfig: HeziPartnerGpConfig) => void;
+  submitLabel?: string;
 }
 
 export function PartnerGpConfigCard({
   partner,
   onSave,
+  submitLabel = "Salvar Hezi Pass do Parceiro",
 }: PartnerGpConfigCardProps) {
   const [draft, setDraft] = useState<HeziPartnerGpConfig>(() =>
     validateGpConfig(partner.gpConfig || buildDefaultGpConfig()),
@@ -270,7 +272,7 @@ export function PartnerGpConfigCard({
           onClick={handleSave}
           className="px-4 py-2 rounded-xl bg-[#FF5400] text-white text-xs font-extrabold hover:bg-[#E04A00] transition"
         >
-          Salvar Hezi Pass do Parceiro
+          {submitLabel}
         </button>
       </div>
     </div>
