@@ -915,15 +915,27 @@ function HeziSuperApp() {
     if (!pendingTurma) return;
     const [partnerId, slotId] = pendingTurma.split(":");
     const pStore = usePartnerStore.getState();
-    const slot = (pStore.trainingSlots || []).find(
-      (sl) => sl.id === slotId && sl.partner_id === partnerId,
+    const heziPartners = useHeziPlatform.getState().partners || [];
+    const heziPartner = heziPartners.find(
+      (p) => p.id === partnerId || p.slug === partnerId,
     );
-    const partner = pStore.partners.find((p) => p.id === partnerId);
+    const legacyPartner = pStore.partners.find(
+      (p) => p.id === partnerId || p.slug === partnerId,
+    );
+    const partner = legacyPartner || (heziPartner
+      ? { id: heziPartner.id, name: heziPartner.name, slug: heziPartner.slug }
+      : null);
     if (!partner) return;
+
+    const slot =
+      (pStore.trainingSlots || []).find(
+        (sl) => sl.id === slotId && sl.partner_id === partner.id,
+      ) ||
+      (heziPartner?.trainingSlots || []).find((sl) => sl.id === slotId);
 
     if (me) {
       const res = pStore.requestClassEnrollment({
-        partner_id: partnerId,
+        partner_id: partner.id,
         slot_id: slotId,
         slot_title: slot?.title || "Turma Oficial",
         user_id: me.id,

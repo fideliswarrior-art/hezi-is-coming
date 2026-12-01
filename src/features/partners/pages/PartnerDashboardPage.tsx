@@ -1235,18 +1235,36 @@ export function PartnerDashboardPage({
                   start_time: slotStart,
                   end_time: slotEnd,
                 });
-                const nextSlots: HeziPartnerTrainingSlot[] = [
-                  {
-                    id: created.id,
-                    title: created.title,
-                    weekday: created.weekday,
-                    start_time: created.start_time,
-                    end_time: created.end_time,
-                    max_capacity: created.max_capacity,
-                    is_active: created.is_active,
-                  },
-                  ...baseSlots,
-                ];
+                const latestHeziPartner = useHeziPlatform
+                  .getState()
+                  .partners.find(
+                    (p) => p.id === activePartner.id || p.slug === activePartner.slug,
+                  );
+                const latestStoreSlots = (usePartnerStore.getState().trainingSlots || [])
+                  .filter((sl) => sl.partner_id === activePartner.id)
+                  .map((sl) => ({
+                    id: sl.id,
+                    title: sl.title,
+                    weekday: sl.weekday,
+                    start_time: sl.start_time,
+                    end_time: sl.end_time,
+                    max_capacity: sl.max_capacity,
+                    is_active: sl.is_active,
+                  }));
+                const mergedMap = new Map<string, HeziPartnerTrainingSlot>();
+                for (const sl of [...(latestHeziPartner?.trainingSlots || []), ...latestStoreSlots]) {
+                  mergedMap.set(sl.id, sl);
+                }
+                mergedMap.set(created.id, {
+                  id: created.id,
+                  title: created.title,
+                  weekday: created.weekday,
+                  start_time: created.start_time,
+                  end_time: created.end_time,
+                  max_capacity: created.max_capacity,
+                  is_active: created.is_active,
+                });
+                const nextSlots = Array.from(mergedMap.values());
                 syncPartnerToPlatform({ trainingSlots: nextSlots });
                 setSlotTitle("");
                 setShowCreateSlot(false);
