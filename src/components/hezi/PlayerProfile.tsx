@@ -265,6 +265,8 @@ export function Boletim({ u }: { u: HeziUser }) {
   const sub = u.sub || baseSub;
   const r = u.r || mkR(sub);
   const bd = u.bd || B0();
+  const latestEval = u.evalHistory?.[0];
+  const isLatestV2 = latestEval?.version === 2 && Boolean(latestEval.rawV2);
 
   const handleRadarSelect = (k: CatKey) => {
     setO(k);
@@ -282,8 +284,91 @@ export function Boletim({ u }: { u: HeziUser }) {
       <p className="text-xs text-[#6E7381] mb-3">
         {u.ev
           ? `Última avaliação: ${u.ev.d} · Ciclo ${u.ev.c}`
-          : "Atleta iniciando na base 65 OVR. O professor lançará a primeira avaliação em quadra."}
+          : "Atleta ainda não avaliado (???). Agende uma avaliação presencial em /treinos."}
       </p>
+
+      {isLatestV2 && latestEval?.rawV2 && (
+        <div className="space-y-3 mb-4">
+          <div className={C + " p-3.5 space-y-2"}>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#111317]">
+              Dados Reais Medidos (Combine v2)
+            </p>
+            <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+              {typeof latestEval.rawV2.t1_verticalJumpCm === "number" && (
+                <span className="px-2.5 py-1 rounded-lg bg-[#F4F5F7] text-[#111317] n">
+                  Salto: {latestEval.rawV2.t1_verticalJumpCm} cm
+                </span>
+              )}
+              {typeof latestEval.rawV2.t2_sprint34Sec === "number" && (
+                <span className="px-2.5 py-1 rounded-lg bg-[#F4F5F7] text-[#111317] n">
+                  Sprint 3/4: {latestEval.rawV2.t2_sprint34Sec.toFixed(2)}s
+                </span>
+              )}
+              {typeof latestEval.rawV2.t3_laneAgilitySec === "number" && (
+                <span className="px-2.5 py-1 rounded-lg bg-[#F4F5F7] text-[#111317] n">
+                  Lane Agility: {(latestEval.rawV2.t3_laneAgilitySec + (latestEval.rawV2.t3_laneAgilityPenalties || 0)).toFixed(2)}s
+                </span>
+              )}
+              {typeof latestEval.rawV2.t4_slalomSec === "number" && (
+                <span className="px-2.5 py-1 rounded-lg bg-[#F4F5F7] text-[#111317] n">
+                  Slalom: {(latestEval.rawV2.t4_slalomSec + (latestEval.rawV2.t4_slalomDrops || 0) * 1.5).toFixed(2)}s
+                </span>
+              )}
+              {(typeof latestEval.rawV2.t5_finishRight === "number" ||
+                typeof latestEval.rawV2.t5_finishLeft === "number") && (
+                <span className="px-2.5 py-1 rounded-lg bg-[#F4F5F7] text-[#111317] n">
+                  Finalização: {latestEval.rawV2.t5_finishRight ?? "—"}/10 Dir ·{" "}
+                  {latestEval.rawV2.t5_finishLeft ?? "—"}/10 Esq
+                </span>
+              )}
+              {(typeof latestEval.rawV2.t6_passRight === "number" ||
+                typeof latestEval.rawV2.t6_passLeft === "number") && (
+                <span className="px-2.5 py-1 rounded-lg bg-[#F4F5F7] text-[#111317] n">
+                  Passe: {latestEval.rawV2.t6_passRight ?? "—"}/5 Dir ·{" "}
+                  {latestEval.rawV2.t6_passLeft ?? "—"}/5 Esq
+                </span>
+              )}
+              {typeof latestEval.rawV2.t7_readReact === "number" && (
+                <span className="px-2.5 py-1 rounded-lg bg-[#F4F5F7] text-[#111317] n">
+                  Read &amp; React: {latestEval.rawV2.t7_readReact}/10
+                </span>
+              )}
+              {typeof latestEval.rawV2.t8_midRange === "number" && (
+                <span className="px-2.5 py-1 rounded-lg bg-[#F4F5F7] text-[#111317] n">
+                  Meia Distância: {latestEval.rawV2.t8_midRange}/10
+                </span>
+              )}
+              {typeof latestEval.rawV2.t9_threePt === "number" && (
+                <span className="px-2.5 py-1 rounded-lg bg-[#F4F5F7] text-[#111317] n">
+                  3 Pontos: {latestEval.rawV2.t9_threePt}/10
+                </span>
+              )}
+              {typeof latestEval.rawV2.t10_freeThrow === "number" && (
+                <span className="px-2.5 py-1 rounded-lg bg-[#F4F5F7] text-[#111317] n">
+                  Lance Livre: {latestEval.rawV2.t10_freeThrow}/10
+                </span>
+              )}
+            </div>
+          </div>
+
+          {Array.isArray(latestEval.diagnostics) && latestEval.diagnostics.length > 0 && (
+            <div className="bg-[#FFF4EE] border border-[#FF5400]/25 rounded-2xl p-3.5 space-y-2">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#FF5400]">
+                Diagnóstico Técnico &amp; Próximo Foco
+              </p>
+              <div className="space-y-2">
+                {latestEval.diagnostics.map((tip) => (
+                  <div key={tip.code} className="bg-white rounded-xl p-2.5 text-xs space-y-1">
+                    <p className="font-extrabold text-[#111317]">{tip.title}</p>
+                    <p className="text-[#6E7381]">{tip.advice}</p>
+                    <p className="font-bold text-[#FF5400]">Treino sugerido: {tip.drill}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
         {CATS.map((c) => {
           const open = o === c.k;

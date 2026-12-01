@@ -23,4 +23,4 @@
 
 ## HEZI Combine v2 (10 Testes Integrados + Diagnóstico Hal Wissel)
 - [x] **Etapa 8 — Motor HEZI Combine v2 + Servidor + Testes:** Tipos `OvrV2Raw`/`OvrV2MissPattern`/`OvrDiagnosticTip`, novos pesos `W` (`qi: 10%`), Tabela Única Universal (`50–99`), estreia `[55, 78]`, EMA `70/30` + `cappedDelta` a partir da 2ª, `buildV2Diagnostics`, suporte v2 + janela 24h real em `/api/hezi/ovr/evaluate` e testes unitários.
-- [ ] **Etapa 9 — Interface Beira de Quadra (10 Cards + Cronômetro) & Boletim/Diagnóstico v2:** Refatoração do `Avaliar` com T1–T10, cronômetro embutido em T2/T3/T4, penalidades, steppers bilaterais, chips Hal Wissel e Boletim do Atleta exibindo dados reais + diagnóstico técnico.
+- [x] **Etapa 9 — Interface Beira de Quadra (10 Cards + Cronômetro) & Boletim/Diagnóstico v2:** Refatoração do `Avaliar` com T1–T10, cronômetro embutido em T2/T3/T4, penalidades, steppers bilaterais, chips Hal Wissel e Boletim do Atleta exibindo dados reais + diagnóstico técnico.

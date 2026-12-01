@@ -16,8 +16,9 @@
 
 ### Componentes Principais (`src/components/hezi/`)
 - `HomeAndEvents.tsx`: Hero da Home (visitante vs. logado), `TodayTrainingCard`, `HomePartnerBanner`, `Eventos Disponíveis`, Loja (`Drop 001`), e fluxo de fila de pelada.
-- `PlayerProfile.tsx`: Perfil do atleta (`Painel`), OVR (`???` até 1ª avaliação)/Radar/Badges, `Parceiros · Hezi Pass` (escopado por projeto + ranking de GP do projeto), `NotificacoesPlayerModal`, `RankingsPage` (HP oficial + `Destaques Técnicos` apenas avaliados + Passaporte com selos de `Centro Oficial` e `OVR Verificado`).
-- `AdminPanels.tsx`: `Avaliar` (`/20` EMA 70/30 + janela 24h + avaliação avulsa), `Assinantes` (gestão de alunos), `UsuariosGeral`, `Eventos`, `ParceirosPanel` (Hub & Spoke + `PartnerGpConfigCard` + Faturamento), `Staff` (Admin/Professor).
+- `PlayerProfile.tsx`: Perfil do atleta (`Painel`), OVR (`???` até 1ª avaliação)/Radar/Badges, `Boletim` (dados reais Combine v2 + Diagnóstico Técnico Hal Wissel, com fallback v1), `Parceiros · Hezi Pass`, `NotificacoesPlayerModal`, `RankingsPage` (HP oficial + `Destaques Técnicos` apenas avaliados + Passaporte com selos).
+- `CombineV2Evaluator.tsx`: Interface beira de quadra com os 10 testes integrados (T1–T10), cronômetro embutido (`00.00 s`), penalidades, steppers bilaterais e chips Hal Wissel.
+- `AdminPanels.tsx`: `Avaliar` (HEZI Combine v2 + janela 24h), `Assinantes`, `UsuariosGeral`, `Eventos`, `ParceirosPanel` (Hub & Spoke + `PartnerGpConfigCard` + Faturamento), `Staff` (Admin/Professor).
 - `AuthComponents.tsx`: Login e Cadastro.
 
 ### Parceiros & Treinos (`src/features/partners/`)

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { CombineV2Evaluator } from "@/components/hezi/CombineV2Evaluator";
 import { AdminPartnersTab } from "@/features/partners/components/AdminPartnersTab";
 import { usePartnerStore } from "@/features/partners/services/partnerService";
 import {
@@ -73,6 +74,10 @@ import {
   getUserSeasonGp,
   recomputeGpByPartner,
   computeServerOvrEvaluation,
+  computeServerOvrV2Evaluation,
+  createEmptyOvrV2Raw,
+  type OvrV2Raw,
+  type OvrV2MissPattern,
   PARTNER_PACKAGE_PRESETS,
   type CatKey,
   type NanoKey,
@@ -219,18 +224,24 @@ export function Avaliar({
   const al = S.users.filter((x) => baseEligibleIds.has(x.id) || x.id === adHocSelected?.id);
 
   const getPartnerDraft = (target?: HeziUser) => {
-    if (!target?.evalDraft?.r) return null;
+    if (!target?.evalDraft) return null;
     if (filterPartnerId && target.evalDraft.partnerId !== filterPartnerId) return null;
     return target.evalDraft;
   };
 
   const [id, setId] = useState<number>(preselectedStudentId ?? al[0]?.id ?? 1);
   const [expandedEvalId, setExpandedEvalId] = useState<string | null>(null);
-  const ci = "Mensal";
+  const ci = "Combine v2";
   const u = al.find((x) => x.id === id) || al[0];
   const isAdHocSelected = Boolean(filterPartnerId && u?.id && !baseEligibleIds.has(u.id));
   const uDraft = getPartnerDraft(u);
 
+  const [rawV2, setRawV2] = useState<OvrV2Raw>(() =>
+    uDraft?.rawV2 ? { ...createEmptyOvrV2Raw(), ...uDraft.rawV2 } : createEmptyOvrV2Raw(),
+  );
+  const [missPattern, setMissPattern] = useState<OvrV2MissPattern>(
+    () => uDraft?.missPattern || {},
+  );
   const [r, setR] = useState<Record<NanoKey, number>>(() =>
     uDraft?.r
       ? { ...(uDraft.r as Record<NanoKey, number>) }
@@ -238,37 +249,40 @@ export function Avaliar({
         ? { ...u.r }
         : mkR(baseSub),
   );
-  const [touchedR, setTouchedR] = useState<Partial<Record<NanoKey, boolean>>>(() => {
-    if (!uDraft?.r) return {};
-    const m: Partial<Record<NanoKey, boolean>> = {};
-    Object.keys(uDraft.r).forEach((k) => {
-      if ((uDraft.r as any)[k] !== null && (uDraft.r as any)[k] !== undefined) {
-        m[k as NanoKey] = true;
-      }
-    });
-    return m;
-  });
+  const [touchedR, setTouchedR] = useState<Partial<Record<NanoKey, boolean>>>({});
   const [nt, setNt] = useState<string>(() => uDraft?.nota || "");
 
   const selectStudent = (newId: number) => {
     setId(newId);
     const target = al.find((x) => x.id === newId);
     const draft = getPartnerDraft(target);
-    if (draft?.r) {
-      setR({ ...(draft.r as Record<NanoKey, number>) });
-      const m: Partial<Record<NanoKey, boolean>> = {};
-      Object.keys(draft.r).forEach((k) => {
-        if ((draft.r as any)[k] !== null && (draft.r as any)[k] !== undefined) {
-          m[k as NanoKey] = true;
-        }
-      });
-      setTouchedR(m);
+    if (draft?.rawV2) {
+      setRawV2({ ...createEmptyOvrV2Raw(), ...draft.rawV2 });
+      setMissPattern(draft.missPattern || {});
       setNt(draft.nota || "");
+      return;
+    }
+    const targetLatest = target?.evalHistory?.[0];
+    const targetLatestMs =
+      typeof targetLatest?.timestamp === "number" ? targetLatest.timestamp : 0;
+    const targetIn24h = Boolean(
+      targetLatest &&
+        targetLatest.version === 2 &&
+        targetLatest.rawV2 &&
+        targetLatestMs > 0 &&
+        Date.now() - targetLatestMs <= 24 * 60 * 60 * 1000 &&
+        (!filterPartnerId || targetLatest.partnerId === filterPartnerId),
+    );
+    if (targetIn24h && targetLatest?.rawV2) {
+      setRawV2({ ...createEmptyOvrV2Raw(), ...targetLatest.rawV2 });
+      setMissPattern(targetLatest.missPattern || {});
+      setNt(targetLatest.nota || "");
     } else {
-      setR(target?.r ? { ...target.r } : mkR(target?.sub || baseSub));
-      setTouchedR({});
+      setRawV2(createEmptyOvrV2Raw());
+      setMissPattern({});
       setNt("");
     }
+    setTouchedR({});
   };
 
   useEffect(() => {
@@ -322,19 +336,44 @@ export function Avaliar({
     : (u.sub || baseSub);
   const currentBd = u.bd || B0();
 
-  const rInputForEval: Record<string, number | null> = {};
-  CATS.forEach((c) => {
-    c.n.forEach(([nk]) => {
-      rInputForEval[nk] = touchedR[nk] ? r[nk] : null;
-    });
-  });
+  const isFirstEvalForPreview =
+    !u.evalHistory ||
+    u.evalHistory.length === 0 ||
+    (isWithin24hSamePartner && u.evalHistory.length === 1);
 
-  const evalPreview = computeServerOvrEvaluation(u, rInputForEval, nt, ci);
+  const evalPreview = computeServerOvrV2Evaluation(u, rawV2, {
+    missPattern,
+    dominantHand: u.dominantHand || "destro",
+    nota: nt,
+    cycle: ci,
+    isFirstEvaluation: isFirstEvalForPreview,
+    baseSubOverride: currentSub,
+  });
   const prevOvr = evalPreview.prevOvr;
   const previewSub = evalPreview.nextSub;
   const nextOvr = evalPreview.nextOvr;
 
   const go = async () => {
+    const hasAnyV2Input = [
+      rawV2.t1_verticalJumpCm,
+      rawV2.t2_sprint34Sec,
+      rawV2.t3_laneAgilitySec,
+      rawV2.t4_slalomSec,
+      rawV2.t5_finishRight,
+      rawV2.t5_finishLeft,
+      rawV2.t6_passRight,
+      rawV2.t6_passLeft,
+      rawV2.t7_readReact,
+      rawV2.t8_midRange,
+      rawV2.t9_threePt,
+      rawV2.t10_freeThrow,
+    ].some((v) => typeof v === "number" && Number.isFinite(v));
+
+    if (!hasAnyV2Input) {
+      S.say("Preencha pelo menos 1 dos 10 testes antes de processar a avaliação.");
+      return;
+    }
+
     if (filterPartnerId) {
       try {
         const resp = await fetch("/api/hezi/ovr/evaluate", {
@@ -343,7 +382,10 @@ export function Avaliar({
           body: JSON.stringify({
             userId: u.id,
             partnerId: filterPartnerId,
-            r: rInputForEval,
+            version: 2,
+            rawV2,
+            missPattern,
+            dominantHand: u.dominantHand || "destro",
             nota: nt.trim() || u.nota || "",
             cycle: ci,
           }),
@@ -360,17 +402,8 @@ export function Avaliar({
           return;
         }
         S.upd(u.id, data.user);
-        if (
-          data.user.r &&
-          Object.values(data.user.r).every(
-            (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 20,
-          )
-        ) {
-          setR({ ...data.user.r });
-        }
-        setTouchedR({});
         S.say(
-          `Avaliação salva! ${u.nome}: OVR ${data.prevOvr ?? prevOvr} → ${data.nextOvr ?? nextOvr}`,
+          `Avaliação Combine v2 salva! ${u.nome}: OVR ${data.prevOvr ?? prevOvr} → ${data.nextOvr ?? nextOvr}`,
         );
         setNt("");
         return;
@@ -384,45 +417,21 @@ export function Avaliar({
       S.say("Este atleta já foi avaliado neste ciclo mensal (trava de 1x/mês e mínimo 14 dias).");
       return;
     }
-    const nb = { ...currentBd };
-    const ns = { ...previewSub };
-    if (!isWithin24hSamePartner) {
-      CATS.forEach((c) => {
-      const nv = ns[c.k];
-      const b = currentBd[c.k] || { l: 0, s: 0 };
-      if (b.l < 3 && nv >= THR[b.l]) {
-        const s = b.s + 1;
-        nb[c.k] = s >= 2 ? { l: b.l + 1, s: 0 } : { l: b.l, s };
-      } else {
-        nb[c.k] = { l: b.l, s: 0 };
-      }
-    });
 
-    }
     const basePartnerLabel = activePartner?.name || "Hezi Skills";
     const partnerLabel = isAdHocSelected ? `${basePartnerLabel} · Avaliação Avulsa` : basePartnerLabel;
-    const evalDate = new Date().toLocaleDateString("pt-BR");
     const newEvalEntry = {
-      id: isWithin24hSamePartner && latestEval ? latestEval.id : `eval-${Date.now()}`,
-      date: evalDate,
-      cycle: ci,
-      prevOvr,
-      nextOvr,
-      sub: { ...ns },
-      previousSub: { ...currentSub },
-      r: { ...r },
-      bd: { ...nb },
+      ...evalPreview.evalEntry,
+      id: isWithin24hSamePartner && latestEval ? latestEval.id : evalPreview.evalEntry.id,
       partnerId: filterPartnerId,
       partnerName: partnerLabel,
       timestamp: isWithin24hSamePartner && latestEval?.timestamp ? latestEval.timestamp : Date.now(),
-      nota: nt.trim() || u.nota,
     };
 
     S.upd(u.id, {
-      sub: ns,
-      bd: nb,
-      r: { ...r },
-      ev: { d: evalDate, c: ci },
+      sub: evalPreview.nextSub,
+      bd: evalPreview.nextBd,
+      ev: { d: evalPreview.evalDate, c: ci },
       nota: nt.trim() || u.nota,
       evalHistory: isWithin24hSamePartner && latestEval
         ? [newEvalEntry, ...(u.evalHistory || []).slice(1)]
@@ -432,9 +441,8 @@ export function Avaliar({
     S.say(
       isWithin24hSamePartner
         ? `Avaliação corrigida (janela 24h)! ${u.nome}: OVR ${prevOvr} → ${nextOvr}`
-        : `Avaliação salva! ${u.nome}: OVR ${prevOvr} → ${nextOvr}`,
+        : `Avaliação Combine v2 salva! ${u.nome}: OVR ${prevOvr} → ${nextOvr}`,
     );
-    setTouchedR({});
     setNt("");
   };
 
@@ -443,12 +451,15 @@ export function Avaliar({
     S.upd(u.id, {
       evalDraft: {
         partnerId: filterPartnerId,
-        r: { ...rInputForEval } as Record<string, number>,
+        version: 2,
+        rawV2: { ...rawV2 },
+        missPattern: { ...missPattern },
+        dominantHand: u.dominantHand || "destro",
         nota: nt.trim(),
         updatedAt,
       },
     });
-    S.say(`Avaliação salva em andamento (não concluída) para ${u.nome}.`);
+    S.say(`Avaliação Combine v2 salva em andamento para ${u.nome}.`);
   };
 
   return (
@@ -621,75 +632,15 @@ export function Avaliar({
       </div>
 
       <p className="text-xs text-[#6E7381] px-1">
-        Registre apenas os acertos em <strong>20 tentativas</strong> de cada
-        fundamento. O sistema calcula automaticamente os Nano-Overalls,
-        Sub-Overalls e Overall Geral.
+        Protocolo <strong>HEZI Combine v2</strong> (10 testes integrados). Campos vazios são ignorados sem penalidade; na 1ª avaliação o OVR calibra entre 55 e 78.
       </p>
 
-      {CATS.map((c) => {
-        const domHand = u.dominantHand || "destro";
-        const subSessao = sessao(c, r, domHand);
-        const subNovo = previewSub[c.k] ?? subSessao;
-        return (
-          <div key={c.k} className={C + " p-4 space-y-2"}>
-            <div className="flex items-center justify-between mb-1">
-              <p className="font-extrabold text-sm text-[#111317]">
-                {c.e} {c.t}{" "}
-                <span className="text-[#6E7381] font-medium text-xs">
-                  · peso {Math.round(W[c.k] * 100)}%
-                </span>
-              </p>
-              <span className="n text-xs font-bold bg-[#F4F5F7] px-2.5 py-1 rounded-lg">
-                Sub-OVR: {currentSub[c.k] ?? 65} →{" "}
-                <strong className="text-[#FF5400]">{subNovo}</strong>{" "}
-                <span className="text-[#6E7381]">(hoje: {subSessao})</span>
-              </span>
-            </div>
-
-            {c.mini.map((m) => {
-              const miniScore = calcMiniOvr(m, r);
-              return (
-                <div key={m.k} className="bg-[#FBFBFC] border border-[#EAEBEF] rounded-xl p-3 space-y-1">
-                  <div className="flex items-center justify-between pb-1.5">
-                    <p className="text-xs font-extrabold uppercase tracking-wider text-[#111317]">
-                      {m.t}
-                    </p>
-                    <span className="n text-[11px] font-extrabold bg-[#FFF4EE] text-[#FF5400] px-2 py-0.5 rounded-md">
-                      Mini-OVR: {miniScore}
-                    </span>
-                  </div>
-                  {m.n.map(([k, nm]) => (
-                    <div
-                      key={k}
-                      className="flex items-center justify-between py-2 border-t border-[#EAEBEF]"
-                    >
-                      <div className="pr-2">
-                        <p className="text-sm font-semibold text-[#111317]">{nm}</p>
-                        <p className="n text-xs text-[#6E7381]">
-                          Nano-OVR: {nano(r[k] ?? 0)} pts
-                        </p>
-                      </div>
-                      <Step
-                        v={r[k] ?? 0}
-                        set={(v) => {
-                          setR({ ...r, [k]: v });
-                          setTouchedR((prev) => ({ ...prev, [k]: true }));
-                        }}
-                      />
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
-
-            {c.k === "ban" && Math.abs(((r.bd ?? 0) + (r.brd ?? 0)) / 2 - ((r.be ?? 0) + (r.bre ?? 0)) / 2) > 4 && (
-              <p className="text-xs font-bold text-[#EF4444] bg-[#FEF2F2] rounded-lg p-2.5 mt-2">
-                 Assimetria entre mão dominante ({domHand === "destro" ? "Direita" : "Esquerda"}) e não dominante: penalidade técnica aplicada no Sub-OVR de finalização.
-              </p>
-            )}
-          </div>
-        );
-      })}
+      <CombineV2Evaluator
+        rawV2={rawV2}
+        missPattern={missPattern}
+        onChangeRaw={(patch) => setRawV2((prev) => ({ ...prev, ...patch }))}
+        onChangeMiss={(patch) => setMissPattern((prev) => ({ ...prev, ...patch }))}
+      />
 
       <textarea
         value={nt}
