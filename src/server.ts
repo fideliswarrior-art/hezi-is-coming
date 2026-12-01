@@ -2336,13 +2336,20 @@ export default {
           });
         }
 
-        const isGlobalStaff = session.role === "admin" || session.role === "professor";
+        const sessionUser = usersList.find((u) => u.id === Number(session.sid));
+        const isGlobalStaff =
+          session.role === "admin" ||
+          session.role === "professor" ||
+          sessionUser?.tipo === "professor" ||
+          Boolean(sessionUser?.isModerator);
+        const effectivePartnerId =
+          session.partnerId || sessionUser?.managedPartnerId || body.partnerId;
         const isPartnerOwner =
-          session.role === "partner" &&
-          Boolean(session.partnerId) &&
+          Boolean(effectivePartnerId) &&
+          (session.role === "partner" || Boolean(sessionUser?.managedPartnerId)) &&
           (() => {
             const prt = partnersList.find(
-              (p) => p.id === session.partnerId || p.slug === session.partnerId,
+              (p) => p.id === effectivePartnerId || p.slug === effectivePartnerId,
             );
             return Boolean(prt?.active && prt?.modules?.ovr);
           })();
