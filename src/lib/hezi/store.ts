@@ -241,6 +241,31 @@ export const baseSub: Record<CatKey, number> = {
   qi: 65,
 };
 
+/**
+ * Retorna true apenas se o atleta já passou por pelo menos uma avaliação oficial.
+ * Usuários nunca avaliados exibem "???" (padrão UTR "UR" / Seção 3.2 da doc oficial).
+ */
+export function hasEvaluatedOvr(
+  u?: Pick<HeziUser, "evalHistory" | "ev" | "sub"> | null,
+): boolean {
+  if (!u) return false;
+  if (Array.isArray(u.evalHistory) && u.evalHistory.length > 0) return true;
+  if (u.ev && Boolean(u.ev.d)) return true;
+  if (u.sub) {
+    return (Object.keys(baseSub) as CatKey[]).some(
+      (k) => typeof u.sub?.[k] === "number" && u.sub[k] !== baseSub[k],
+    );
+  }
+  return false;
+}
+
+export function formatOvrDisplay(
+  u?: Pick<HeziUser, "evalHistory" | "ev" | "sub"> | null,
+): string {
+  if (!u || !hasEvaluatedOvr(u)) return "???";
+  return String(ovr(u.sub || baseSub));
+}
+
 const sL: Record<CatKey, number> = {
   ban: 72,
   arr: 70,

@@ -36,6 +36,7 @@
 - `/api/hezi/partner/events`: CRUD de `HeziEventItem` (`create`, `update`, `delete`).
 - `/api/hezi/partner/link-student` e `/api/hezi/partner/unlink-student`: Vínculo oficial de aluno ao projeto.
 - `/api/hezi/partner/training-checkin`: Confirmação de presença e crédito de GP.
-- `/api/hezi/ovr/evaluate`: Avaliação `/20` validada no servidor.
+- `/api/hezi/ovr/evaluate`: Avaliação `/20` validada no servidor (`hasEvaluatedOvr` / `formatOvrDisplay` exibem `???` para atletas não avaliados).
 - `/api/hezi/events/homologate`: Homologação de torneios e crédito de Hezi Points (HP).
 - `/api/hezi/pass/claim-reward`: Entrega de recompensa do Hezi Pass.
+- `/api/hezi/billing/summary`: Faturamento mensal de alunos ativos agregado diretamente dos `billingLogs` persistidos no Supabase (+ fallback `gpHistory`).

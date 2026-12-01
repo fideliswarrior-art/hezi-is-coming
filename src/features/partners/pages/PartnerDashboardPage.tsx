@@ -26,6 +26,7 @@ import {
   getUserSeasonGp,
   hasConfirmedTrainingCheckinToday,
   ovr,
+  formatOvrDisplay,
   useHeziPlatform,
   type HeziEventItem,
   type HeziPartner,
@@ -1966,7 +1967,7 @@ export function PartnerDashboardPage({
                                   <p className="text-[11px] text-[#6B7280]">
                                     @{student.username || "atleta"} · OVR{" "}
                                     <span className="font-black text-[#FF5500]">
-                                      {ovr(student.sub || baseSub)}
+                                      {formatOvrDisplay(student)}
                                     </span>{" "}
                                     · {student.class_label || "Sem turma definida"}
                                   </p>

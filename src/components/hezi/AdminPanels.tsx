@@ -1658,87 +1658,124 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
                   )}
                 </div>
 
-                <div className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2 border-t border-[#EAEBEF]">
-                  <div>
-                    <label className="block text-[10px] font-extrabold uppercase text-[#6E7381] mb-1">
-                      Parceiro Base (Aluno)
-                    </label>
-                    <select
-                      value={x.basePartnerId || x.base_partner_id || ""}
-                      onChange={(e) => {
-                        const nextPid = e.target.value;
-                        S.upd(x.id, {
-                          basePartnerId: nextPid,
-                          base_partner_id: nextPid,
-                          enrollment_status: nextPid
-                            ? x.enrollment_status && x.enrollment_status !== "none"
-                              ? x.enrollment_status
-                              : "regular"
-                            : "none",
-                        });
-                        S.say(
-                          nextPid
-                            ? `${x.nome} vinculado ao parceiro.`
-                            : `${x.nome} desvinculado do parceiro.`,
-                        );
-                      }}
-                      className="w-full bg-[#F4F5F7] border border-[#EAEBEF] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#111317]"
-                    >
-                      <option value="">Sem vínculo</option>
-                      {S.partners.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                {(() => {
+                  const legacyPartners = usePartnerStore.getState().partners || [];
+                  const partnerOptions = [
+                    ...S.partners.map((p) => ({ id: p.id, name: p.name, slug: p.slug })),
+                    ...legacyPartners
+                      .filter(
+                        (lp) =>
+                          !S.partners.some((sp) => sp.id === lp.id || sp.slug === lp.slug),
+                      )
+                      .map((lp) => ({ id: lp.id, name: lp.name, slug: lp.slug })),
+                  ];
+                  const resolveCanonicalId = (rawId?: string | null) => {
+                    if (!rawId) return "";
+                    if (partnerOptions.some((o) => o.id === rawId)) return rawId;
+                    const lp = legacyPartners.find((p) => p.id === rawId);
+                    if (lp) {
+                      const bySlug = partnerOptions.find((o) => o.slug === lp.slug);
+                      if (bySlug) return bySlug.id;
+                    }
+                    return rawId;
+                  };
+                  const currentBaseId = resolveCanonicalId(
+                    x.basePartnerId || x.base_partner_id,
+                  );
+                  const ownedLegacy = legacyPartners.find((lp) => lp.user_id === x.id);
+                  const currentManagedId = resolveCanonicalId(
+                    x.managedPartnerId || ownedLegacy?.id,
+                  );
+                  return (
+                    <div className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2 border-t border-[#EAEBEF]">
+                      <div>
+                        <label className="block text-[10px] font-extrabold uppercase text-[#6E7381] mb-1">
+                          Parceiro Base (Aluno)
+                        </label>
+                        <select
+                          value={currentBaseId}
+                          onChange={(e) => {
+                            const nextPid = e.target.value;
+                            S.upd(x.id, {
+                              basePartnerId: nextPid || undefined,
+                              base_partner_id: nextPid || undefined,
+                              enrollment_status: nextPid
+                                ? x.enrollment_status && x.enrollment_status !== "none"
+                                  ? x.enrollment_status
+                                  : "regular"
+                                : "none",
+                            });
+                            S.say(
+                              nextPid
+                                ? `${x.nome} vinculado ao parceiro.`
+                                : `${x.nome} desvinculado do parceiro.`,
+                            );
+                          }}
+                          className="w-full bg-[#F4F5F7] border border-[#EAEBEF] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#111317]"
+                        >
+                          <option value="">Sem vínculo</option>
+                          {partnerOptions.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                          {currentBaseId &&
+                            !partnerOptions.some((p) => p.id === currentBaseId) && (
+                              <option value={currentBaseId}>{currentBaseId}</option>
+                            )}
+                        </select>
+                      </div>
 
-                  <div>
-                    <label className="block text-[10px] font-extrabold uppercase text-[#6E7381] mb-1">
-                      Matrícula no Parceiro
-                    </label>
-                    <select
-                      value={x.enrollment_status || "none"}
-                      onChange={(e) => {
-                        const nextStatus = e.target.value as "regular" | "pendente" | "none";
-                        S.upd(x.id, { enrollment_status: nextStatus });
-                        S.say(`Matrícula de ${x.nome} atualizada para ${nextStatus}.`);
-                      }}
-                      className="w-full bg-[#F4F5F7] border border-[#EAEBEF] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#111317]"
-                    >
-                      <option value="none">Nenhuma</option>
-                      <option value="regular">Regular</option>
-                      <option value="pendente">Pendente</option>
-                    </select>
-                  </div>
+                      <div>
+                        <label className="block text-[10px] font-extrabold uppercase text-[#6E7381] mb-1">
+                          Matrícula no Parceiro
+                        </label>
+                        <select
+                          value={x.enrollment_status || "none"}
+                          onChange={(e) => {
+                            const nextStatus = e.target.value as "regular" | "pendente" | "none";
+                            S.upd(x.id, { enrollment_status: nextStatus });
+                            S.say(`Matrícula de ${x.nome} atualizada para ${nextStatus}.`);
+                          }}
+                          className="w-full bg-[#F4F5F7] border border-[#EAEBEF] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#111317]"
+                        >
+                          <option value="none">Nenhuma</option>
+                          <option value="regular">Regular</option>
+                          <option value="pendente">Pendente</option>
+                        </select>
+                      </div>
 
-                  <div>
-                    <label className="block text-[10px] font-extrabold uppercase text-[#6E7381] mb-1">
-                      Gestor de Parceiro
-                    </label>
-                    <select
-                      value={x.managedPartnerId || ""}
-                      onChange={(e) => {
-                        const nextManaged = e.target.value;
-                        S.upd(x.id, { managedPartnerId: nextManaged });
-                        S.say(
-                          nextManaged
-                            ? `${x.nome} definido como gestor do parceiro.`
-                            : `Permissão de gestor removida de ${x.nome}.`,
-                        );
-                      }}
-                      className="w-full bg-[#F4F5F7] border border-[#EAEBEF] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#111317]"
-                    >
-                      <option value="">Não é gestor</option>
-                      {S.partners.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                      <div>
+                        <label className="block text-[10px] font-extrabold uppercase text-[#6E7381] mb-1">
+                          Gestor de Parceiro
+                        </label>
+                        <select
+                          value={currentManagedId}
+                          onChange={(e) => {
+                            const nextManaged = e.target.value;
+                            S.upd(x.id, { managedPartnerId: nextManaged || undefined });
+                            S.say(
+                              nextManaged
+                                ? `${x.nome} definido como gestor do parceiro.`
+                                : `Permissão de gestor removida de ${x.nome}.`,
+                            );
+                          }}
+                          className="w-full bg-[#F4F5F7] border border-[#EAEBEF] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#111317]"
+                        >
+                          <option value="">Não é gestor</option>
+                          {partnerOptions.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                          {currentManagedId &&
+                            !partnerOptions.some((p) => p.id === currentManagedId) && (
+                              <option value={currentManagedId}>{currentManagedId}</option>
+                            )}
+                        </select>
+                      </div>
 
-                  <div className="flex gap-2">
+                      <div className="flex gap-2">
                     <div className="flex-1">
                       <label className="block text-[10px] font-extrabold uppercase text-[#6E7381] mb-1">
                         Status (st)
@@ -1772,7 +1809,9 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
                       />
                     </div>
                   </div>
-                </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="flex items-center gap-2">
                   {!x.emailVerified && (
@@ -3121,31 +3160,40 @@ export function BancoDados({ S }: { S: AppContextProps }) {
 
         {info && (
           <>
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="bg-[#F4F5F7] rounded-xl p-2.5">
-                <p className="n font-extrabold text-xl text-[#111317]">
-                  {S.users.length}
-                </p>
-                <p className="text-xs font-bold text-[#6E7381]">
-                  USUÁRIOS ({S.users.filter((u) => u.tipo === "aluno").length}A /{" "}
-                  {S.users.filter((u) => u.tipo === "jogador").length}J)
-                </p>
-              </div>
-              <div className="bg-[#F4F5F7] rounded-xl p-2.5">
-                <p className="n font-extrabold text-xl text-[#FF5400]">
-                  {S.evs.length}
-                </p>
-                <p className="text-xs font-bold text-[#6E7381]">
-                  EVENTOS
-                </p>
-              </div>
-              <div className="bg-[#F4F5F7] rounded-xl p-2.5">
-                <p className="n font-extrabold text-xl text-[#10B981]">
-                  {info.counts.evaluationsHistory}
-                </p>
-                <p className="text-xs font-bold text-[#6E7381]">AVALIAÇÕES</p>
-              </div>
-            </div>
+            {(() => {
+              const alunosCount = S.users.filter((u) => u.tipo === "aluno").length;
+              const jogadoresCount = S.users.filter((u) => u.tipo === "jogador").length;
+              const staffCount = S.users.length - alunosCount - jogadoresCount;
+              const histEventsCount = (useHeziPlatform.getState().eventHistory || []).length;
+              const totalEventsCount = S.evs.length + histEventsCount;
+              return (
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="bg-[#F4F5F7] rounded-xl p-2.5">
+                    <p className="n font-extrabold text-xl text-[#111317]">
+                      {S.users.length}
+                    </p>
+                    <p className="text-xs font-bold text-[#6E7381]">
+                      USUÁRIOS ({alunosCount}A / {jogadoresCount}J
+                      {staffCount > 0 ? ` / ${staffCount}P` : ""})
+                    </p>
+                  </div>
+                  <div className="bg-[#F4F5F7] rounded-xl p-2.5">
+                    <p className="n font-extrabold text-xl text-[#FF5400]">
+                      {totalEventsCount}
+                    </p>
+                    <p className="text-xs font-bold text-[#6E7381]">
+                      EVENTOS ({S.evs.length} ativos / {histEventsCount} enc.)
+                    </p>
+                  </div>
+                  <div className="bg-[#F4F5F7] rounded-xl p-2.5">
+                    <p className="n font-extrabold text-xl text-[#10B981]">
+                      {info.counts.evaluationsHistory}
+                    </p>
+                    <p className="text-xs font-bold text-[#6E7381]">AVALIAÇÕES</p>
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="text-xs bg-[#F4F5F7] rounded-xl p-2.5 text-[#6E7381] space-y-1 font-mono break-all">
               <div>
@@ -3572,7 +3620,10 @@ function ParceirosPanel({
         const mergedPartners: HeziPartner[] = [
           ...S.partners,
           ...legacyPartners
-            .filter((lp) => !S.partners.some((sp) => sp.id === lp.id))
+            .filter(
+              (lp) =>
+                !S.partners.some((sp) => sp.id === lp.id || sp.slug === lp.slug),
+            )
             .map((lp): HeziPartner => ({
               id: lp.id,
               name: lp.name,
@@ -3594,8 +3645,27 @@ function ParceirosPanel({
         return (
           <div className="space-y-3">
             {mergedPartners.map((p) => {
-            const managers = S.users.filter((u) => u.managedPartnerId === p.id);
-            const linkedAthletes = S.users.filter((u) => u.basePartnerId === p.id);
+            const matchingLegacy = legacyPartners.filter(
+              (lp) => lp.id === p.id || lp.slug === p.slug,
+            );
+            const aliasIds = new Set<string>([
+              p.id,
+              ...matchingLegacy.map((lp) => lp.id),
+            ]);
+            const legacyOwnerIds = new Set<number>(
+              matchingLegacy
+                .map((lp) => lp.user_id)
+                .filter((oid): oid is number => typeof oid === "number"),
+            );
+            const managers = S.users.filter(
+              (u) =>
+                (u.managedPartnerId && aliasIds.has(u.managedPartnerId)) ||
+                legacyOwnerIds.has(u.id),
+            );
+            const linkedAthletes = S.users.filter((u) => {
+              const pid = u.basePartnerId || u.base_partner_id;
+              return Boolean(pid && aliasIds.has(pid));
+            });
             const isEditing = editingPartnerId === p.id;
             return (
               <div key={p.id} className={C + " p-4 space-y-3"}>

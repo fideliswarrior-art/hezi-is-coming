@@ -68,6 +68,8 @@ import {
   PASS,
   nano,
   ovr,
+  hasEvaluatedOvr,
+  formatOvrDisplay,
   sessao,
   calcMiniOvr,
   baseSub,
@@ -847,7 +849,7 @@ export function RankingsPage({ S }: { S: AppContextProps }) {
           </div>
 
           {matchedUser && (() => {
-            const targetOvr = ovr(matchedUser.sub || baseSub);
+            const targetOvr = formatOvrDisplay(matchedUser);
             const tournamentsCount = countTournamentsPlayed({
               userId: matchedUser.id,
               registrations,
@@ -1077,7 +1079,12 @@ export function RankingsPage({ S }: { S: AppContextProps }) {
           </div>
           {(() => {
             const ovrRanked = [...S.users]
-              .filter((usr) => usr.st !== "ex_aluno")
+              .filter(
+                (usr) =>
+                  usr.st !== "ex_aluno" &&
+                  usr.tipo !== "partner" &&
+                  hasEvaluatedOvr(usr),
+              )
               .map((usr) => ({ usr, score: ovr(usr.sub || baseSub) }))
               .sort((a, b) => b.score - a.score || (a.usr.nome || "").localeCompare(b.usr.nome || "", "pt-BR"))
               .slice(0, 15);
@@ -1825,8 +1832,16 @@ export function Painel({
             Overall
           </p>
           <p className="n font-bold text-xl sm:text-2xl text-[#FF5400] mt-1">
-            {ovr(u.sub || baseSub)} <span className="text-[11px] font-medium">OVR</span>
+            {formatOvrDisplay(u)} <span className="text-[11px] font-medium">OVR</span>
           </p>
+          {!hasEvaluatedOvr(u) && (
+            <a
+              href="/treinos"
+              className="inline-block text-[10px] font-bold text-[#6E7381] hover:text-[#FF5400] mt-0.5"
+            >
+              Agendar avaliação →
+            </a>
+          )}
         </div>
         <div className={C + " p-3.5"}>
           <p className="text-[11px] font-semibold text-[#6E7381]">

@@ -60,6 +60,8 @@ import {
   PASS,
   nano,
   ovr,
+  hasEvaluatedOvr,
+  formatOvrDisplay,
   sessao,
   calcMiniOvr,
   baseSub,
@@ -112,7 +114,19 @@ export function Home({ S }: { S: AppContextProps }) {
               {S.me.apelido || S.me.nome}
             </h1>
             <p className="text-xs text-[#6E7381] mt-0.5">
-              OVR <span className="font-extrabold text-[#111317]">{ovr(S.me.sub || baseSub)}</span> · {S.me.of ?? 0} sem. de ofensiva
+              OVR{" "}
+              <span className="font-extrabold text-[#111317]">
+                {formatOvrDisplay(S.me)}
+              </span>
+              {!hasEvaluatedOvr(S.me) && (
+                <Link
+                  to="/treinos"
+                  className="ml-1 text-[11px] font-bold text-[#FF5400] hover:underline"
+                >
+                  (agendar avaliação)
+                </Link>
+              )}{" "}
+              · {S.me.of ?? 0} sem. de ofensiva
             </p>
           </div>
           <div className="flex items-center gap-2">

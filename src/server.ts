@@ -2537,7 +2537,132 @@ export default {
         const scopedPartnerId =
           session.role === "partner" ? session.partnerId : requestedPartnerId;
 
-        const summary = getBillingSummary(monthKey, scopedPartnerId);
+        type BillingRow = {
+          partnerId: string;
+          userId: number;
+          dateKey: string;
+          isTraining: boolean;
+        };
+        const dedupRows = new Map<string, BillingRow>();
+
+        try {
+          const current: any =
+            (await loadFullSyncStateFromSupabase()) || loadFullSyncStateFromDb();
+          const persistedLogs: BillingActivityLog[] = Array.isArray(current?.hezi?.billingLogs)
+            ? current.hezi.billingLogs
+            : [];
+          for (const log of persistedLogs) {
+            if (!log || log.monthKey !== monthKey) continue;
+            if (scopedPartnerId && log.partnerId !== scopedPartnerId) continue;
+            const isTraining =
+              log.source === "training" || log.activityType === "training_checkin";
+            const resolvedDateKey = log.dateKey || monthKey;
+            const key = `${log.partnerId}:${log.userId}:${resolvedDateKey}:${isTraining ? "tr" : "ev"}`;
+            if (!dedupRows.has(key)) {
+              dedupRows.set(key, {
+                partnerId: log.partnerId,
+                userId: log.userId,
+                dateKey: resolvedDateKey,
+                isTraining,
+              });
+            }
+          }
+
+          const persistedUsers: any[] = Array.isArray(current?.hezi?.users)
+            ? current.hezi.users
+            : [];
+          for (const usr of persistedUsers) {
+            if (!Array.isArray(usr?.gpHistory)) continue;
+            for (const entry of usr.gpHistory) {
+              const pid = entry?.partnerId || usr.basePartnerId || usr.base_partner_id;
+              if (!pid || pid === "hezi") continue;
+              if (scopedPartnerId && pid !== scopedPartnerId) continue;
+              let entryMonth = "";
+              let entryDateKey = typeof entry?.dateKey === "string" ? entry.dateKey : "";
+              if (entryDateKey.length >= 7) {
+                entryMonth = entryDateKey.slice(0, 7);
+              } else if (typeof entry?.date === "string") {
+                const br = entry.date.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+                if (br) {
+                  entryDateKey = `${br[3]}-${br[2]}-${br[1]}`;
+                  entryMonth = `${br[3]}-${br[2]}`;
+                } else if (/^\d{4}-\d{2}/.test(entry.date)) {
+                  entryDateKey = entry.date.slice(0, 10);
+                  entryMonth = entry.date.slice(0, 7);
+                }
+              }
+              if (entryMonth !== monthKey) continue;
+              const reasonLower = String(entry?.reason || "").toLowerCase();
+              const isTraining =
+                !reasonLower.includes("pelada") &&
+                !reasonLower.includes("torneio") &&
+                !reasonLower.includes("evento");
+              const key = `${pid}:${usr.id}:${entryDateKey || entry.id}:${isTraining ? "tr" : "ev"}`;
+              if (!dedupRows.has(key)) {
+                dedupRows.set(key, {
+                  partnerId: pid,
+                  userId: usr.id,
+                  dateKey: entryDateKey || monthKey,
+                  isTraining,
+                });
+              }
+            }
+          }
+        } catch {
+          /* fallback para SQLite local abaixo */
+        }
+
+        const localSummary = getBillingSummary(monthKey, scopedPartnerId);
+        let summary = localSummary;
+
+        if (dedupRows.size > 0) {
+          const byPartner = new Map<
+            string,
+            {
+              allUsers: Set<number>;
+              trainingUsers: Set<number>;
+              eventUsers: Set<number>;
+              totalCheckins: number;
+              trainingCheckins: number;
+              eventCheckins: number;
+            }
+          >();
+          for (const row of dedupRows.values()) {
+            let bucket = byPartner.get(row.partnerId);
+            if (!bucket) {
+              bucket = {
+                allUsers: new Set<number>(),
+                trainingUsers: new Set<number>(),
+                eventUsers: new Set<number>(),
+                totalCheckins: 0,
+                trainingCheckins: 0,
+                eventCheckins: 0,
+              };
+              byPartner.set(row.partnerId, bucket);
+            }
+            bucket.allUsers.add(row.userId);
+            bucket.totalCheckins += 1;
+            if (row.isTraining) {
+              bucket.trainingUsers.add(row.userId);
+              bucket.trainingCheckins += 1;
+            } else {
+              bucket.eventUsers.add(row.userId);
+              bucket.eventCheckins += 1;
+            }
+          }
+          summary = Array.from(byPartner.entries()).map(([partnerId, b]) => ({
+            partnerId,
+            monthKey,
+            activeStudentsCount: b.allUsers.size,
+            totalCheckins: b.totalCheckins,
+            trainingActiveStudentsCount: b.trainingUsers.size,
+            trainingCheckins: b.trainingCheckins,
+            eventActiveStudentsCount: b.eventUsers.size,
+            eventCheckins: b.eventCheckins,
+            studentIds: Array.from(b.allUsers),
+          }));
+        }
+
         return new Response(
           JSON.stringify({ ok: true, monthKey, summary }),
           {
