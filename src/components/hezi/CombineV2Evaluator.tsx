@@ -302,7 +302,7 @@ export function CombineV2Evaluator({
               }
               className="px-2.5 py-1 rounded-lg bg-[#FFF4EE] text-[#FF5400] text-[11px] font-extrabold"
             >
-              +1 Falha (+1.0s)
+              +1 Falha (+1.0s){rawV2.t3_laneAgilityPenalties > 0 ? ` · ${rawV2.t3_laneAgilityPenalties}` : ""}
             </button>
             {rawV2.t3_laneAgilityPenalties > 0 && (
               <button
@@ -350,7 +350,7 @@ export function CombineV2Evaluator({
               }
               className="px-2.5 py-1 rounded-lg bg-[#FFF4EE] text-[#FF5400] text-[11px] font-extrabold"
             >
-              +1 Perda (+1.5s)
+              +1 Perda (+1.5s){rawV2.t4_slalomDrops > 0 ? ` · ${rawV2.t4_slalomDrops}` : ""}
             </button>
             {rawV2.t4_slalomDrops > 0 && (
               <button

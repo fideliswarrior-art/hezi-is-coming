@@ -2341,13 +2341,20 @@ export default {
           session.role === "partner" &&
           Boolean(session.partnerId) &&
           (() => {
-            const prt = partnersList.find((p) => p.id === session.partnerId);
-            return Boolean(
-              prt?.active &&
-                prt?.modules?.ovr &&
-                (targetUser.basePartnerId === session.partnerId ||
-                  targetUser.base_partner_id === session.partnerId),
+            const prt = partnersList.find(
+              (p) => p.id === session.partnerId || p.slug === session.partnerId,
             );
+            if (!prt?.active || !prt?.modules?.ovr) return false;
+            const validIds = new Set([session.partnerId, prt.id, prt.slug].filter(Boolean));
+            const userPid = targetUser.basePartnerId || targetUser.base_partner_id;
+            if (userPid && validIds.has(userPid)) return true;
+            // Também permite avaliação avulsa se o atleta teve check-in no parceiro nos últimos 30 dias
+            const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+            const hasRecentGp = Array.isArray(targetUser.gpHistory) &&
+              targetUser.gpHistory.some(
+                (g) => g.partnerId && validIds.has(g.partnerId) && Number(g.id?.split("-")[1] || 0) >= thirtyDaysAgo,
+              );
+            return Boolean(hasRecentGp);
           })();
 
         if (!isGlobalStaff && !isPartnerOwner) {
