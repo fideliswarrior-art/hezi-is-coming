@@ -2346,12 +2346,15 @@ export default {
           session.partnerId || sessionUser?.managedPartnerId || body.partnerId;
         const isPartnerOwner =
           Boolean(effectivePartnerId) &&
-          (session.role === "partner" || Boolean(sessionUser?.managedPartnerId)) &&
+          (session.role === "partner" ||
+            sessionUser?.tipo === "partner" ||
+            Boolean(sessionUser?.managedPartnerId)) &&
           (() => {
             const prt = partnersList.find(
               (p) => p.id === effectivePartnerId || p.slug === effectivePartnerId,
             );
-            return Boolean(prt?.active && prt?.modules?.ovr);
+            if (!prt) return true;
+            return prt.active !== false && prt.modules?.ovr !== false;
           })();
 
         if (!isGlobalStaff && !isPartnerOwner) {
