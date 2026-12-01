@@ -226,24 +226,22 @@ export function PartnerDashboardPage({
   const [slotEnd, setSlotEnd] = useState("18:00");
 
   if (activePartner && identityLoadedFor !== activePartner.id) {
-    setEditName(activePartner.name);
-    setEditBio(activePartner.bio);
-    setEditInsta(activePartner.instagram);
-    setEditLogo(activePartner.logo_url);
-    setEditBanner(activePartner.banner_url);
-    setEditAddress(activePartner.address || "");
-    setEditNeighborhood(activePartner.neighborhood || "");
-    setEditCity(activePartner.city || "");
-    setEditLat(activePartner.latitude != null ? String(activePartner.latitude) : "");
-    setEditMapsText(
-      activePartner.latitude != null && activePartner.longitude != null
-        ? `${activePartner.latitude}, ${activePartner.longitude}`
-        : "",
-    );
-    setEditLng(activePartner.longitude != null ? String(activePartner.longitude) : "");
-    setEditCoachName(activePartner.coach_display_name || "");
-    setEditSchedule(activePartner.training_schedule_summary || "");
-    setEditWpp(activePartner.whatsapp_contact || "");
+    const lat = activeHeziPartner?.latitude ?? activePartner.latitude;
+    const lng = activeHeziPartner?.longitude ?? activePartner.longitude;
+    setEditName(activeHeziPartner?.name || activePartner.name);
+    setEditBio(activeHeziPartner?.bio ?? activePartner.bio ?? "");
+    setEditInsta(activeHeziPartner?.instagram ?? activePartner.instagram ?? "");
+    setEditLogo(activeHeziPartner?.logoUrl ?? activePartner.logo_url ?? "");
+    setEditBanner(activeHeziPartner?.bannerUrl ?? activePartner.banner_url ?? "");
+    setEditAddress(activeHeziPartner?.address ?? activePartner.address ?? "");
+    setEditNeighborhood(activeHeziPartner?.neighborhood ?? activePartner.neighborhood ?? "");
+    setEditCity(activeHeziPartner?.city ?? activePartner.city ?? "");
+    setEditLat(lat != null ? String(lat) : "");
+    setEditMapsText(lat != null && lng != null ? `${lat}, ${lng}` : "");
+    setEditLng(lng != null ? String(lng) : "");
+    setEditCoachName(activeHeziPartner?.coachDisplayName ?? activePartner.coach_display_name ?? "");
+    setEditSchedule(activeHeziPartner?.trainingScheduleSummary ?? activePartner.training_schedule_summary ?? "");
+    setEditWpp(activeHeziPartner?.whatsappContact ?? activePartner.whatsapp_contact ?? "");
     setIdentityLoadedFor(activePartner.id);
   }
 
