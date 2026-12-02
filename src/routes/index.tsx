@@ -337,13 +337,72 @@ function HeziSuperApp() {
   const { sid, setSid } = useHeziSession();
   const peladaStore = usePelada();
 
-  const [tab, setTab] = useState<AppTab>("home");
+  const VALID_TABS: AppTab[] = [
+    "home",
+    "pelada",
+    "rankings",
+    "teams",
+    "partner_panel",
+    "painel",
+    "assinante",
+    "login",
+  ];
+  const readUrlNav = () => {
+    if (typeof window === "undefined") {
+      return { tab: "home" as AppTab, staffTab: "ev" as StaffSubTabKey, partnerId: null as string | null };
+    }
+    const sp = new URLSearchParams(window.location.search);
+    const rawTab = sp.get("tab") as AppTab | null;
+    const rawStaff = sp.get("staffTab") as StaffSubTabKey | null;
+    const rawPartner = sp.get("partnerId");
+    return {
+      tab: rawTab && VALID_TABS.includes(rawTab) ? rawTab : ("home" as AppTab),
+      staffTab: rawStaff || ("ev" as StaffSubTabKey),
+      partnerId: rawPartner || null,
+    };
+  };
+
+  const [tab, _setTab] = useState<AppTab>(() => readUrlNav().tab);
   const [loginRedirect, setLoginRedirect] = useState<"painel" | "assinante">(
     "painel",
   );
-  const [staffSubTab, setStaffSubTab] = useState<StaffSubTabKey>("ev");
+  const [staffSubTab, setStaffSubTab] = useState<StaffSubTabKey>(() => readUrlNav().staffTab);
   const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
-  const [selectedPartnerPanelId, setSelectedPartnerPanelId] = useState<string | null>(null);
+  const [selectedPartnerPanelId, setSelectedPartnerPanelId] = useState<string | null>(
+    () => readUrlNav().partnerId,
+  );
+
+  const setTab = (nextTab: AppTab) => {
+    _setTab(nextTab);
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    if (nextTab === "home") {
+      sp.delete("tab");
+      sp.delete("staffTab");
+      sp.delete("partnerId");
+    } else {
+      sp.set("tab", nextTab);
+      if (nextTab !== "painel") sp.delete("staffTab");
+      if (nextTab !== "partner_panel") sp.delete("partnerId");
+    }
+    const qs = sp.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    if (nextUrl !== `${window.location.pathname}${window.location.search}`) {
+      window.history.pushState({ tab: nextTab }, "", nextUrl);
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onPopState = () => {
+      const nav = readUrlNav();
+      _setTab(nav.tab);
+      setStaffSubTab(nav.staffTab);
+      setSelectedPartnerPanelId(nav.partnerId);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
   const [notifModalOpen, setNotifModalOpen] = useState(false);
   const [notifSeenAt, setNotifSeenAt] = useState<number>(() => {
     try {
