@@ -1135,11 +1135,6 @@ export function Assinantes({ S }: { S: AppContextProps }) {
                   >
                     <div>
                       <span className="font-bold text-[#111317]">{h.reason}</span>
-                      {h.doubled && (
-                        <span className="ml-1.5 text-[10px] font-extrabold text-[#FF5400]">
-                          (2x Assinante)
-                        </span>
-                      )}
                       <span className="block text-[10px] text-[#6E7381]">
                         {Number.isNaN(new Date(h.date).getTime()) ? h.date : new Date(h.date).toLocaleString("pt-BR")}
                       </span>
@@ -1985,11 +1980,6 @@ export function UsuariosGeral({ S }: { S: AppContextProps }) {
                     >
                       <div>
                         <span className="font-bold text-[#111317]">{h.reason}</span>
-                        {h.doubled && (
-                          <span className="ml-1.5 text-[10px] font-extrabold text-[#FF5400]">
-                            (2x Assinante)
-                          </span>
-                        )}
                         <span className="block text-[10px] text-[#6E7381]">
                           {Number.isNaN(new Date(h.date).getTime()) ? h.date : new Date(h.date).toLocaleString("pt-BR")}
                         </span>
