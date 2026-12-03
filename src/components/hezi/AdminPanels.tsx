@@ -3727,23 +3727,23 @@ function ParceirosPanel({
                     <input
                       value={managerSearch}
                       onChange={(e) => setManagerSearch(e.target.value)}
-                      placeholder="Buscar usuário pelo nome ou e-mail para vincular..."
+                      placeholder="Digite 1+ letra (ex: L, @lucas, e-mail) para sugerir..."
                       className="w-full bg-white rounded-xl px-3 py-2 text-xs outline-none border border-[#EAEBEF]"
                     />
-                    {managerSearch.trim().length >= 2 && (
-                      <div className="max-h-40 overflow-y-auto space-y-1">
+                    {managerSearch.trim().length >= 1 && (
+                      <div className="max-h-48 overflow-y-auto space-y-1">
                         {S.users
-                          .filter(
-                            (u) =>
-                              u.managedPartnerId !== p.id &&
-                              (u.nome
-                                .toLowerCase()
-                                .includes(managerSearch.trim().toLowerCase()) ||
-                                (u.email || "")
-                                  .toLowerCase()
-                                  .includes(managerSearch.trim().toLowerCase())),
-                          )
-                          .slice(0, 6)
+                          .filter((u) => {
+                            if (u.managedPartnerId === p.id) return false;
+                            const q = managerSearch.trim().toLowerCase().replace(/^@/, "");
+                            return (
+                              u.nome.toLowerCase().includes(q) ||
+                              (u.apelido || "").toLowerCase().includes(q) ||
+                              (u.username || "").toLowerCase().includes(q) ||
+                              (u.email || "").toLowerCase().includes(q)
+                            );
+                          })
+                          .slice(0, 8)
                           .map((u) => (
                             <div
                               key={u.id}
