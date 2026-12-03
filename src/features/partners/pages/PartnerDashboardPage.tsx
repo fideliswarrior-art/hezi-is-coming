@@ -84,7 +84,9 @@ export function PartnerDashboardPage({
   const [treinoRecurrenceDays, setTreinoRecurrenceDays] = useState<number[]>([]);
   const [peladaTitle, setPeladaTitle] = useState("");
   const [peladaDate, setPeladaDate] = useState("");
+  const [peladaTime, setPeladaTime] = useState("");
   const [peladaLocation, setPeladaLocation] = useState("");
+  const [peladaRules, setPeladaRules] = useState("");
   const [peladaCourtMaster, setPeladaCourtMaster] = useState(true);
   const [editingPeladaId, setEditingPeladaId] = useState<number | null>(null);
   const [singleTitle, setSingleTitle] = useState("");
@@ -2279,15 +2281,26 @@ export function PartnerDashboardPage({
                             .map((d) => dayNames[d])
                             .join(", ")} · `
                         : "";
+                    const formattedDate = peladaDate.includes("-")
+                      ? peladaDate.split("-").reverse().join("/")
+                      : peladaDate.trim();
+                    const dateTimeLabel = [
+                      formattedDate || new Date().toLocaleDateString("pt-BR"),
+                      peladaTime.trim(),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
                     const payload = {
                       id: editingPeladaId ?? undefined,
                       t: peladaTitle.trim(),
                       tp: isTreino ? "Treino" : "Pelada",
-                      q: `${recLabel}${peladaDate.trim() || new Date().toLocaleDateString("pt-BR")}`,
+                      q: `${recLabel}${dateTimeLabel}`,
                       l: peladaLocation.trim() || activePartner.address || "Quadra do Projeto",
-                      r: isTreino
-                        ? `Treino oficial · ${activePartner.name}`
-                        : `Pelada oficial · ${activePartner.name}`,
+                      r:
+                        peladaRules.trim() ||
+                        (isTreino
+                          ? `Treino oficial · ${activePartner.name}`
+                          : `Pelada oficial · ${activePartner.name}`),
                       partnerId: activePartner.id,
                       city: activePartner.city,
                       courtMasterEnabled: isTreino ? false : peladaCourtMaster,
@@ -2361,18 +2374,30 @@ export function PartnerDashboardPage({
                       }
                       className="sm:col-span-2 px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs font-semibold"
                     />
-                    <input
-                      type="text"
-                      value={peladaDate}
-                      onChange={(e) => setPeladaDate(e.target.value)}
-                      placeholder={
-                        eventCreateMode === "treino"
-                          ? "Horário (ex: 17:30 às 19:00)"
-                          : "Dia / Horário (ex: Sexta 19h)"
-                      }
-                      className="px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
-                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="date"
+                        value={peladaDate}
+                        onChange={(e) => setPeladaDate(e.target.value)}
+                        aria-label="Dia do Evento"
+                        className="px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
+                      />
+                      <input
+                        type="time"
+                        value={peladaTime}
+                        onChange={(e) => setPeladaTime(e.target.value)}
+                        aria-label="Horário"
+                        className="px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
+                      />
+                    </div>
                   </div>
+                  <input
+                    type="text"
+                    value={peladaRules}
+                    onChange={(e) => setPeladaRules(e.target.value)}
+                    placeholder="Descrição / Regras (ex: Regras FIBA, 7 pontos ou 7 minutos)"
+                    className="w-full px-3 py-2.5 rounded-xl border border-[#EAEBEF] bg-[#F8F9FA] text-xs"
+                  />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
                     <input
                       type="text"
