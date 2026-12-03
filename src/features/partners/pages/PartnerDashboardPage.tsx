@@ -51,7 +51,7 @@ interface PartnerDashboardPageProps {
   onBack?: () => void;
 }
 
-type PartnerTab = "identidade" | "circuitos" | "inscricoes" | "sumula" | "turmas" | "avaliar";
+type PartnerTab = "identidade" | "circuitos" | "torneios" | "inscricoes" | "sumula" | "turmas" | "avaliar";
 
 export function PartnerDashboardPage({
   currentUserId,
@@ -882,7 +882,7 @@ export function PartnerDashboardPage({
             : activePartner.partner_tier === "qualified";
 
           const pillars: {
-            key: "eventos" | "turmas" | "alunos" | "projeto";
+            key: "eventos" | "torneios" | "turmas" | "alunos" | "projeto";
             label: string;
             icon: typeof Trophy;
             targetTab: PartnerTab;
@@ -891,10 +891,18 @@ export function PartnerDashboardPage({
           }[] = [
             {
               key: "eventos",
-              label: "Eventos & Peladas",
-              icon: Trophy,
+              label: "Eventos",
+              icon: Calendar,
               targetTab: "circuitos",
-              active: tab === "circuitos" || tab === "inscricoes" || tab === "sumula",
+              active: tab === "circuitos",
+              visible: modEvents,
+            },
+            {
+              key: "torneios",
+              label: "Torneios & Circuitos",
+              icon: Trophy,
+              targetTab: "torneios",
+              active: tab === "torneios" || tab === "inscricoes" || tab === "sumula",
               visible: modEvents,
             },
             {
@@ -2558,7 +2566,7 @@ export function PartnerDashboardPage({
             {/* Peladas & Rachas do Bloco */}
             {(() => {
               const partnerPeladas = heziEvents.filter(
-                (ev) => ev.partnerId === activePartner.id && (ev.tp === "Pelada" || ev.tp === "Treino"),
+                (ev) => ev.partnerId === activePartner.id && (ev.tp === "Pelada" || ev.tp === "Treino" || ev.tp === "Evento"),
               );
               const eventHistory = (useHeziPlatform.getState().eventHistory || []).filter(
                 (h) => h.tp === "Pelada" && (!activePartner || h.l === activePartner.city || partnerPeladas.length >= 0),
@@ -3065,6 +3073,11 @@ export function PartnerDashboardPage({
             </div>
             )}
 
+          </div>
+        )}
+
+        {tab === "torneios" && (
+          <div className="space-y-4">
             {/* Torneios & Etapas */}
             <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between">
