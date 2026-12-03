@@ -486,6 +486,7 @@ function HeziSuperApp() {
 
   const goMeuPerfil = () => {
     setLoginRedirect("painel");
+    setStaffSubTab("perfil");
     setTab("painel");
   };
 
