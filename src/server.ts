@@ -361,8 +361,37 @@ export default {
           }
 
           if (body.hezi && typeof body.heziUpdatedAt === "number") {
+            let filteredHezi = body.hezi;
+            if (Array.isArray(body.hezi.users)) {
+              let existingState: any = null;
+              try {
+                existingState = await loadFullSyncStateFromSupabase();
+              } catch {
+                /* fallback */
+              }
+              if (!existingState?.hezi) existingState = loadFullSyncStateFromDb();
+              const existingUsers: HeziUser[] = Array.isArray(existingState?.hezi?.users)
+                ? existingState.hezi.users
+                : [];
+              const existingIds = new Set(existingUsers.map((u) => u.id));
+              const emailOwner = new Map<string, number>();
+              for (const eu of existingUsers) {
+                const em = (eu.email || "").trim().toLowerCase();
+                if (em) emailOwner.set(em, eu.id);
+              }
+              const dedupUsers = (body.hezi.users as HeziUser[]).filter((u) => {
+                if (existingIds.has(u.id)) return true;
+                const em = (u.email || "").trim().toLowerCase();
+                if (em && emailOwner.has(em) && emailOwner.get(em) !== u.id) {
+                  return false;
+                }
+                if (em) emailOwner.set(em, u.id);
+                return true;
+              });
+              filteredHezi = { ...body.hezi, users: dedupUsers };
+            }
             const heziPayload: any = {
-              ...body.hezi,
+              ...filteredHezi,
               _allowAdminBasePartnerOverride: session?.role === "admin",
             };
             saveHeziStateToDb(heziPayload, body.heziUpdatedAt);
