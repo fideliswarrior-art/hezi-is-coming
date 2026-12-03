@@ -3207,6 +3207,7 @@ function ParceirosPanel({
     PARTNER_PACKAGE_PRESETS.events_only.modules,
   );
   const [managerSearch, setManagerSearch] = useState("");
+  const [studentSearch, setStudentSearch] = useState("");
   const [editingPartnerId, setEditingPartnerId] = useState<string | null>(null);
   const now = new Date();
   const [billingMonth, setBillingMonth] = useState(
@@ -3770,6 +3771,90 @@ function ParceirosPanel({
                           ))}
                       </div>
                     )}
+                    <div className="pt-2 border-t border-[#FFD8C2]/70 space-y-2">
+                      <p className="text-xs font-extrabold text-[#111317]">
+                        Alunos do Projeto (Override Admin · {linkedAthletes.length})
+                      </p>
+                      {linkedAthletes.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {linkedAthletes.map((a) => (
+                            <span
+                              key={a.id}
+                              className="inline-flex items-center gap-1.5 bg-white border border-[#EAEBEF] rounded-lg px-2.5 py-1 text-xs font-bold text-[#111317]"
+                            >
+                              🏀 {a.apelido || a.nome}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  S.upd(a.id, {
+                                    basePartnerId: undefined,
+                                    base_partner_id: undefined,
+                                    enrollment_status: "none",
+                                  });
+                                  S.say(`${a.nome} desvinculado de ${p.name}.`);
+                                }}
+                                className="text-[#EF4444] font-extrabold ml-1"
+                                title="Desvincular aluno"
+                              >
+                                ✕
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <input
+                        value={studentSearch}
+                        onChange={(e) => setStudentSearch(e.target.value)}
+                        placeholder="Digite 1+ letra para vincular aluno direto (override Admin)..."
+                        className="w-full bg-white rounded-xl px-3 py-2 text-xs outline-none border border-[#EAEBEF]"
+                      />
+                      {studentSearch.trim().length >= 1 && (
+                        <div className="max-h-48 overflow-y-auto space-y-1">
+                          {S.users
+                            .filter((u) => {
+                              const pid = u.basePartnerId || u.base_partner_id;
+                              if (pid && aliasIds.has(pid)) return false;
+                              const q = studentSearch.trim().toLowerCase().replace(/^@/, "");
+                              return (
+                                u.nome.toLowerCase().includes(q) ||
+                                (u.apelido || "").toLowerCase().includes(q) ||
+                                (u.username || "").toLowerCase().includes(q) ||
+                                (u.email || "").toLowerCase().includes(q)
+                              );
+                            })
+                            .slice(0, 8)
+                            .map((u) => (
+                              <div
+                                key={u.id}
+                                className="flex items-center justify-between bg-white rounded-lg px-3 py-2 text-xs"
+                              >
+                                <div className="min-w-0 pr-2">
+                                  <p className="font-bold truncate">{u.nome}</p>
+                                  <p className="text-[11px] text-[#6E7381] truncate">
+                                    {u.username ? `@${u.username}` : u.email || `ID #${u.id}`}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    S.upd(u.id, {
+                                      basePartnerId: p.id,
+                                      base_partner_id: p.id,
+                                      enrollment_status: "regular",
+                                      pendingPartnerInvite: null,
+                                    });
+                                    setStudentSearch("");
+                                    S.say(`${u.nome} vinculado como aluno de ${p.name}!`);
+                                  }}
+                                  className="shrink-0 rounded-lg bg-[#111317] text-white font-extrabold px-2.5 py-1 hover:bg-[#FF5400] transition"
+                                >
+                                  + Vincular Aluno
+                                </button>
+                              </div>
+                            ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
 

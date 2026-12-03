@@ -2072,6 +2072,86 @@ export default {
         );
       }
 
+      // 5c2b. Admin HP Homologation Rollback (/api/hezi/events/revert-homologation)
+      if (url.pathname === "/api/hezi/events/revert-homologation" && request.method === "POST") {
+        const session = getSessionFromRequest(request);
+        if (!session || session.role !== "admin") {
+          return new Response(JSON.stringify({ ok: false, error: "forbidden" }), {
+            status: 403,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+        const body = (await request.json().catch(() => ({}))) as { eventId?: number };
+        if (typeof body.eventId !== "number") {
+          return new Response(JSON.stringify({ ok: false, error: "invalid_event_id" }), {
+            status: 400,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        let current: any = null;
+        try {
+          current = await loadFullSyncStateFromSupabase();
+        } catch {
+          /* fallback */
+        }
+        if (!current || !current.hezi) current = loadFullSyncStateFromDb();
+
+        const evsList: any[] = Array.isArray(current?.hezi?.evs) ? current.hezi.evs : [];
+        const usersList: HeziUser[] = Array.isArray(current?.hezi?.users) ? current.hezi.users : [];
+        const existingLedger: HeziHpLedgerEntry[] = Array.isArray(current?.hezi?.hpLedger)
+          ? current.hezi.hpLedger
+          : [];
+
+        const ev = evsList.find((e) => e.id === body.eventId);
+        if (!ev) {
+          return new Response(JSON.stringify({ ok: false, error: "event_not_found" }), {
+            status: 404,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+
+        const nowTs = Date.now();
+        const nextLedger = existingLedger.map((entry) =>
+          entry.eventId === body.eventId && entry.status === "active"
+            ? { ...entry, status: "revoked" as const }
+            : entry,
+        );
+        const nextEvs = evsList.map((e) =>
+          e.id === body.eventId
+            ? { ...e, homologatedAt: undefined, auditStatus: undefined, auditReason: undefined }
+            : e,
+        );
+        const nextUsers = usersList.map((u) => ({
+          ...u,
+          hp: getUserHpFromLedger(u, nextLedger),
+        }));
+
+        const nextHezi = {
+          ...current.hezi,
+          evs: nextEvs,
+          hpLedger: nextLedger,
+          users: nextUsers,
+          lastModified: nowTs,
+        };
+        saveHeziStateToDb(nextHezi, nowTs);
+        await saveHeziToSupabase(nextHezi, nowTs);
+
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            hpLedger: nextLedger,
+            users: nextUsers,
+            evs: nextEvs,
+            updatedAt: nowTs,
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          },
+        );
+      }
+
       // 5c3. Admin Audit Resolution (/api/hezi/events/audit-resolve)
       if (url.pathname === "/api/hezi/events/audit-resolve" && request.method === "POST") {
         const session = getSessionFromRequest(request);
