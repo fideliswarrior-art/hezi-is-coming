@@ -1229,7 +1229,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
         <div className={C + " p-4"}>
           <div className="flex items-center justify-between mb-3">
             <p className="text-xs font-extrabold text-[#111317] uppercase tracking-wider">
-               FILA DO EVENTO
+              {selectedEvent.tp === "Campeonato" ? "INSCRITOS NO TORNEIO" : "FILA DO EVENTO"}
             </p>
             <span className="n text-xs font-bold text-[#FF5400]">
               {selectedEvent.f.length} inscritos
@@ -1237,7 +1237,9 @@ export function Pelada({ S }: { S: AppContextProps }) {
           </div>
           {selectedEvent.f.length === 0 ? (
             <p className="text-xs text-[#6E7381] py-3 text-center">
-              Ninguém na fila ainda. Toque em &ldquo;Entrar na fila&rdquo; acima!
+              {selectedEvent.tp === "Campeonato"
+                ? "Nenhum inscrito ainda. Toque no botão acima para se inscrever!"
+                : "Ninguém na fila ainda. Toque em \u201CEntrar na fila\u201D acima!"}
             </p>
           ) : (
             <div className="divide-y divide-[#EAEBEF]">
