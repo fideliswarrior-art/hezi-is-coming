@@ -286,10 +286,11 @@ export function Home({ S }: { S: AppContextProps }) {
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {upcomingEvents.map((ev) => {
+              {upcomingEvents.map((ev, idx) => {
                 const orgName = ev.partnerId
                   ? S.partners.find((p) => p.id === ev.partnerId)?.name || "Parceiro"
                   : "HEZI";
+                const isLead = idx === 0;
                 return (
                   <button
                     key={ev.id}
@@ -299,22 +300,57 @@ export function Home({ S }: { S: AppContextProps }) {
                       S.setTab("pelada");
                     }}
                     className={
-                      C +
-                      " p-3.5 text-left space-y-1.5 hover:border-[#FF5400] transition active:scale-[0.99]"
+                      isLead
+                        ? "rounded-2xl bg-[#111317] text-white border border-[#111317] p-4 text-left space-y-2 hover:border-[#FF5400] transition active:scale-[0.99] shadow-sm"
+                        : C +
+                          " p-3.5 text-left space-y-1.5 hover:border-[#FF5400] transition active:scale-[0.99]"
                     }
                   >
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="text-[10px] font-extrabold uppercase text-[#FF5400]">
+                      <span
+                        className={
+                          isLead
+                            ? "text-[10px] font-extrabold uppercase tracking-wider text-[#FF5400]"
+                            : "text-[10px] font-extrabold uppercase text-[#FF5400]"
+                        }
+                      >
                         {ev.tp} · {orgName}
                       </span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F4F5F7] text-[#111317]">
+                      <span
+                        className={
+                          isLead
+                            ? "text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white/10 text-white"
+                            : "text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F4F5F7] text-[#111317]"
+                        }
+                      >
                         {ev.f.length} {ev.tp === "Treino" ? "na lista" : ev.tp === "Campeonato" ? "inscritos" : "na fila"}
                       </span>
                     </div>
-                    <p className="font-extrabold text-sm text-[#111317] truncate">{ev.t}</p>
-                    <p className="text-[11px] text-[#6E7381] truncate">
-                      {ev.q} · {ev.l}
+                    <p
+                      className={
+                        isLead
+                          ? "font-black text-base text-white truncate"
+                          : "font-extrabold text-sm text-[#111317] truncate"
+                      }
+                    >
+                      {ev.t}
                     </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p
+                        className={
+                          isLead
+                            ? "text-xs text-[#9CA3AF] truncate"
+                            : "text-[11px] text-[#6E7381] truncate"
+                        }
+                      >
+                        {ev.q} · {ev.l}
+                      </p>
+                      {isLead && (
+                        <span className="text-xs font-extrabold text-[#FF5400] shrink-0">
+                          Abrir →
+                        </span>
+                      )}
+                    </div>
                   </button>
                 );
               })}
@@ -331,12 +367,9 @@ export function Home({ S }: { S: AppContextProps }) {
             S.setSelectedEventId(null);
             S.setTab("rankings");
           }}
-          className={
-            C +
-            " p-4 text-left space-y-1 hover:border-[#FF5400] transition active:scale-[0.99]"
-          }
+          className="rounded-2xl bg-[#F8F9FA] border border-[#EAEBEF] p-4 text-left space-y-1 hover:border-[#FF5400] hover:bg-white transition active:scale-[0.99]"
         >
-          <p className="text-[10px] font-extrabold uppercase text-[#FF5400]">
+          <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#FF5400]">
             Ranking Oficial
           </p>
           <p className="font-extrabold text-sm text-[#111317]">
@@ -348,10 +381,7 @@ export function Home({ S }: { S: AppContextProps }) {
         </button>
         <a
           href="/treinos"
-          className={
-            C +
-            " p-4 text-left space-y-1 hover:border-[#FF5400] transition active:scale-[0.99] block"
-          }
+          className="rounded-2xl bg-[#F8F9FA] border border-[#EAEBEF] p-4 text-left space-y-1 hover:border-[#FF5400] hover:bg-white transition active:scale-[0.99] block"
         >
           <p className="text-[10px] font-extrabold uppercase text-[#FF5400]">
             Centros Oficiais
