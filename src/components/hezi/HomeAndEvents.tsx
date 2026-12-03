@@ -228,7 +228,7 @@ export function Home({ S }: { S: AppContextProps }) {
                   <Chip c="bg-[#111317] text-white">
                     {ev.tp === "Campeonato"
                       ? "Inscrições Abertas"
-                      : `${queueCount} ${ev.tp === "Treino" ? "na lista" : "na fila"}`}
+                      : `${queueCount} ${ev.tp === "Treino" ? "na lista" : ev.tp === "Campeonato" ? "inscritos" : "na fila"}`}
                   </Chip>
                 </div>
 
@@ -248,7 +248,13 @@ export function Home({ S }: { S: AppContextProps }) {
                 )}
 
                 <div className="pt-1 flex items-center justify-between text-xs font-extrabold text-[#FF5400]">
-                  <span>Toque para abrir e entrar na fila</span>
+                  <span>
+                    {ev.tp === "Campeonato"
+                      ? "Toque para abrir e se inscrever"
+                      : ev.tp === "Treino"
+                        ? "Toque para abrir e entrar na lista"
+                        : "Toque para abrir e entrar na fila"}
+                  </span>
                   <span>→</span>
                 </div>
               </button>
@@ -302,7 +308,7 @@ export function Home({ S }: { S: AppContextProps }) {
                         {ev.tp} · {orgName}
                       </span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F4F5F7] text-[#111317]">
-                        {ev.f.length} {ev.tp === "Treino" ? "na lista" : "na fila"}
+                        {ev.f.length} {ev.tp === "Treino" ? "na lista" : ev.tp === "Campeonato" ? "inscritos" : "na fila"}
                       </span>
                     </div>
                     <p className="font-extrabold text-sm text-[#111317] truncate">{ev.t}</p>
@@ -584,7 +590,7 @@ export function Pelada({ S }: { S: AppContextProps }) {
                       )}
                     </div>
                     <Chip c="bg-[#F4F5F7] text-[#111317]">
-                      {queueCount} {ev.tp === "Treino" ? "na lista" : "na fila"}
+                      {queueCount} {ev.tp === "Treino" ? "na lista" : ev.tp === "Campeonato" ? "inscritos" : "na fila"}
                     </Chip>
                   </div>
 
@@ -604,7 +610,13 @@ export function Pelada({ S }: { S: AppContextProps }) {
                   )}
 
                   <div className="pt-1 flex items-center justify-between text-xs font-extrabold text-[#FF5400]">
-                    <span>Abrir evento e ver fila</span>
+                    <span>
+                      {ev.tp === "Campeonato"
+                        ? "Abrir torneio e ver inscritos"
+                        : ev.tp === "Treino"
+                          ? "Abrir treino e ver lista"
+                          : "Abrir evento e ver fila"}
+                    </span>
           </div>
                     <span>→</span>
                 </button>
@@ -857,14 +869,19 @@ export function Pelada({ S }: { S: AppContextProps }) {
               <p className="text-xs text-[#111317] font-medium">
                 {alreadyRewardedThisEvent ? (
                   <>
-                    Assim que o Administrador ou Professor aceitar sua entrada,
-                    você retornará à fila (os Grind Points deste evento já foram
-                    creditados anteriormente).
+                    {selectedEvent.tp === "Campeonato"
+                      ? "Assim que o Administrador ou Professor aceitar sua solicitação, sua inscrição será confirmada (os Grind Points deste torneio já foram creditados anteriormente)."
+                      : selectedEvent.tp === "Treino"
+                        ? "Assim que o Administrador ou Professor aceitar sua entrada, você retornará à lista (os Grind Points deste treino já foram creditados anteriormente)."
+                        : "Assim que o Administrador ou Professor aceitar sua entrada, você retornará à fila (os Grind Points deste evento já foram creditados anteriormente)."}
                   </>
                 ) : (
                   <>
-                    Assim que o Administrador ou Professor aceitar sua entrada
-                    nas notificações, você entrará na fila e ganhará{" "}
+                    {selectedEvent.tp === "Campeonato"
+                      ? "Assim que o Administrador ou Professor aceitar sua solicitação, sua inscrição será confirmada e você ganhará "
+                      : selectedEvent.tp === "Treino"
+                        ? "Assim que o Administrador ou Professor aceitar sua entrada nas notificações, você entrará na lista e ganhará "
+                        : "Assim que o Administrador ou Professor aceitar sua entrada nas notificações, você entrará na fila e ganhará "}
                     <strong className="text-[#FF5400]">
                       +{myRewardPoints} Grind Points (GP)
                     </strong>
@@ -878,7 +895,11 @@ export function Pelada({ S }: { S: AppContextProps }) {
                 className="w-full rounded-xl bg-white hover:bg-[#FEF2F2] border border-[#EF4444]/30 text-[#EF4444] text-xs font-extrabold py-2 px-3 transition active:scale-95 flex items-center justify-center gap-1.5"
               >
                 <X className="w-3.5 h-3.5" />
-                Cancelar solicitação / Sair da {selectedEvent.tp === "Treino" ? "lista" : "fila"}
+                {selectedEvent.tp === "Campeonato"
+                  ? "Cancelar inscrição"
+                  : selectedEvent.tp === "Treino"
+                    ? "Cancelar solicitação / Sair da lista"
+                    : "Cancelar solicitação / Sair da fila"}
               </button>
             </div>
           ) : (
