@@ -1629,6 +1629,14 @@ function HeziSuperApp() {
                 }
               }}
             />
+          ) : staff && role !== "admin" ? (
+            <PartnerDashboardPage
+              currentUserId={me?.id ?? null}
+              isAdmin={false}
+              initialPartnerId={selectedPartnerPanelId}
+              appContext={S}
+              onBack={() => setTab("home")}
+            />
           ) : staff ? (
             <Staff
               S={S}
