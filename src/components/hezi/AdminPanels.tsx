@@ -3258,7 +3258,7 @@ function ParceirosPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="font-extrabold text-sm text-[#111317]">
-              📊 Faturamento · Alunos Ativos do Mês (Log Imutável)
+              Faturamento · Alunos Ativos do Mês (Log Imutável)
             </p>
             <p className="text-[11px] text-[#6E7381]">
               Separado por origem: Treinos (faturável por aluno ativo) vs. Eventos/Peladas (Pacote 1 gratuito).
@@ -3311,7 +3311,7 @@ function ParceirosPanel({
         <div className="flex items-center justify-between gap-2">
           <div>
             <p className="font-extrabold text-sm text-[#111317]">
-              🔥 Passe Global HEZI (&ldquo;hezi&rdquo;) · Temporada {globalPassConfig?.seasonId || "2026-T1"}
+              Passe Global HEZI (&ldquo;hezi&rdquo;) · Temporada {globalPassConfig?.seasonId || "2026-T1"}
             </p>
             <p className="text-[11px] text-[#6E7381]">
               Configure prêmios oficiais e vire a temporada do Passe Global da HEZI sem mexer no código.
@@ -3437,7 +3437,7 @@ function ParceirosPanel({
       <div className={C + " p-4 space-y-3"}>
         <div>
           <p className="font-extrabold text-sm text-[#111317]">
-            🏢 Cadastrar Novo Parceiro (Hub & Spoke)
+            Cadastrar Novo Parceiro (Hub &amp; Spoke)
           </p>
           <p className="text-xs text-[#6E7381]">
             Configure o pacote modular do parceiro (3 presets ou personalizado com 4 interruptores).

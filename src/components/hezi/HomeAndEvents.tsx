@@ -159,7 +159,12 @@ export function Home({ S }: { S: AppContextProps }) {
       )}
 
       {/* Treino Hoje (Prioritário) */}
-      <TodayTrainingCard me={S.me} />
+      <div className="space-y-2.5">
+        <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#6E7381] px-1">
+          Agenda de Hoje
+        </h2>
+        <TodayTrainingCard me={S.me} />
+      </div>
 
       {/* Circuitos Licenciados Fixados na Home */}
       <HomePartnerBanner />
