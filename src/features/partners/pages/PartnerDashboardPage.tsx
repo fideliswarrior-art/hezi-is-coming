@@ -2606,10 +2606,14 @@ export function PartnerDashboardPage({
               if (partnerPeladas.length === 0 && eventHistory.length === 0) return null;
               return (
                 <>
-                  {partnerPeladas.length > 0 && (
+                  {partnerPeladas.filter((ev) => ev.tp !== "Treino").length > 0 && (
                     <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-2.5">
-                      <h2 className="text-sm font-black uppercase">Peladas &amp; Rachas ({partnerPeladas.length})</h2>
-                      {partnerPeladas.map((ev) => {
+                      <h2 className="text-sm font-black uppercase">
+                        Peladas &amp; Rachas ({partnerPeladas.filter((ev) => ev.tp !== "Treino").length})
+                      </h2>
+                      {partnerPeladas
+                        .filter((ev) => ev.tp !== "Treino")
+                        .map((ev) => {
                         const peladaStore = usePelada.getState();
                         const maxTeamSize = peladaStore.getEventPelada(ev.id).gameFormat === "5x5" ? 5 : 3;
                         return (
