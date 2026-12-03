@@ -2003,7 +2003,10 @@ export function PartnerDashboardPage({
                                     <span className="font-black text-[#FF5500]">
                                       {formatOvrDisplay(student)}
                                     </span>{" "}
-                                    · {student.class_label || "Sem turma definida"}
+                                    · {student.class_label ||
+                                      (student.enrolledSlotIds && student.enrolledSlotIds.length > 0
+                                        ? `${student.enrolledSlotIds.length} turma(s)`
+                                        : "Sem turma definida")}
                                   </p>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-1.5">

@@ -133,7 +133,7 @@ export function Home({ S }: { S: AppContextProps }) {
             <Btn onClick={() => S.setTab("pelada")} c={OB}>
               Eventos
             </Btn>
-            <Btn onClick={S.goMeuPerfil} c="bg-[#111317] text-white">
+            <Btn onClick={S.goMeuPerfil} c="bg-[#111317] text-white whitespace-nowrap">
               Meu Perfil
             </Btn>
           </div>
@@ -225,7 +225,11 @@ export function Home({ S }: { S: AppContextProps }) {
                       {orgName}
                     </span>
                   </div>
-                  <Chip c="bg-[#111317] text-white">{queueCount} {ev.tp === "Treino" ? "na lista" : "na fila"}</Chip>
+                  <Chip c="bg-[#111317] text-white">
+                    {ev.tp === "Campeonato"
+                      ? "Inscrições Abertas"
+                      : `${queueCount} ${ev.tp === "Treino" ? "na lista" : "na fila"}`}
+                  </Chip>
                 </div>
 
                 <div>
