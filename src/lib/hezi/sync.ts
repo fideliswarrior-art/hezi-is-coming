@@ -228,8 +228,17 @@ export function useRealtimeSync() {
 
     void pullFromServer();
     const interval = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
       void pullFromServer();
-    }, 1500);
+    }, 8000);
+    const onVisibilityChange = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        void pullFromServer();
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
 
     const unsubSession = useHeziSession.subscribe((state, prev) => {
       if (state.sid !== prev.sid) {
@@ -248,6 +257,9 @@ export function useRealtimeSync() {
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
       window.clearInterval(interval);
     };
   }, []);
