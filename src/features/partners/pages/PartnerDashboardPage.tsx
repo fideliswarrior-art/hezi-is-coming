@@ -1053,7 +1053,7 @@ export function PartnerDashboardPage({
                 maxSize={384}
               />
               <ImageUploadField
-                label="Banner do Circuito"
+                label="Banner do Projeto"
                 value={editBanner}
                 onChange={setEditBanner}
                 maxSize={1024}
@@ -1492,7 +1492,7 @@ export function PartnerDashboardPage({
                 <div>
                   <h3 className="text-sm font-black uppercase">Presença de Hoje (Check-in Diário)</h3>
                   <p className="text-[11px] text-[#6B7280] mt-0.5">
-                    Sem teto semanal: todo treino confirmado credita GP no Passe do Projeto (1 check-in por sessão/dia) e garante sua Ofensiva semanal.
+                    1 check-in por sessão/dia · credita GP no Passe do Projeto e garante a Ofensiva semanal.
                   </p>
                 </div>
                 <select
@@ -1785,7 +1785,7 @@ export function PartnerDashboardPage({
                       : "text-[#6B7280] hover:bg-[#F8F9FA]"
                   }`}
                 >
-                  Avaliar Alunos (/20)
+                  Avaliar Alunos
                 </button>
               )}
             </div>
@@ -2079,7 +2079,7 @@ export function PartnerDashboardPage({
                                       }}
                                       className="px-2.5 py-1.5 rounded-lg bg-[#111317] text-white text-[10px] font-black uppercase hover:bg-[#FF5500] transition"
                                     >
-                                      Avaliar /20
+                                      Avaliar
                                     </button>
                                   )}
                                   <button
@@ -2121,7 +2121,11 @@ export function PartnerDashboardPage({
                                     <span className="font-bold text-[#6B7280]">
                                       Hezi Pass ({partnerSeasonId}):{" "}
                                       <span className="text-[#111317] font-black">{studentSeasonGp} GP</span>
-                                      {nextReward ? ` / ${nextReward.targetGp} GP (${nextReward.title})` : " · Completo"}
+                                      {nextReward
+                                        ? ` / ${nextReward.targetGp} GP (${nextReward.title})`
+                                        : studentSeasonGp > 0
+                                          ? " · Completo"
+                                          : " / 225 GP"}
                                     </span>
                                     <span className="font-black text-[#FF5500]">{passPct}%</span>
                                   </div>
