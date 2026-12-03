@@ -3078,11 +3078,46 @@ export function PartnerDashboardPage({
 
         {tab === "torneios" && (
           <div className="space-y-4">
+            <div className="bg-white border border-[#EAEBEF] rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-black uppercase text-[#111317]">
+                  Competições Oficiais
+                </p>
+                <p className="text-[11px] text-[#6B7280]">
+                  Torneio Único (1 etapa isolada) ou Circuito (temporada com múltiplas etapas).
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEventCreateMode("torneio_unico");
+                    setShowCreateEvent(true);
+                    setTab("circuitos");
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-[#111317] text-white text-[11px] font-black uppercase hover:bg-[#FF5500] transition"
+                >
+                  + Novo Torneio Único
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEventCreateMode("circuito");
+                    setShowCreateEvent(true);
+                    setTab("circuitos");
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-[#FF5500] text-white text-[11px] font-black uppercase hover:bg-[#E04A00] transition"
+                >
+                  + Novo Circuito
+                </button>
+              </div>
+            </div>
+
             {/* Torneios & Etapas */}
             <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-black uppercase">Torneios &amp; Etapas ({partnerStages.length})</h2>
-                <span className="text-[11px] text-[#6B7280] font-semibold">Criação livre · Auditoria HEZI na chancela de HP</span>
+                <h2 className="text-sm font-black uppercase">Etapas &amp; Torneios ({partnerStages.length})</h2>
+                <span className="text-[11px] text-[#6B7280] font-semibold">Auditoria HEZI na chancela de HP</span>
               </div>
 
               <div className="space-y-2">
