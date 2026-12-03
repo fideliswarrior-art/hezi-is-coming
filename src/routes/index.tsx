@@ -586,7 +586,7 @@ function HeziSuperApp() {
         role === "admin" || role === "professor" || Boolean(me.isModerator);
       const canJoinTreino = me.tipo === "aluno" || isActiveMember(me);
       if (!canJoinTreino && !isStaffMember) {
-        return say("Treino exclusivo para assinantes Hezi Skills ou alunos de projetos parceiros!");
+        return say("Treino exclusivo para alunos vinculados a projetos parceiros!");
       }
       if (targetEv.partnerId && !isStaffMember) {
         const userPid = me.basePartnerId || me.base_partner_id;

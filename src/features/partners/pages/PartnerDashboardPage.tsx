@@ -2826,6 +2826,69 @@ export function PartnerDashboardPage({
                     </div>
                   )}
 
+                  {partnerPeladas.filter((ev) => ev.tp === "Treino").length > 0 && (
+                    <div className="bg-white border border-[#EAEBEF] rounded-2xl p-4 space-y-2.5">
+                      <h2 className="text-sm font-black uppercase">
+                        Treinos ({partnerPeladas.filter((ev) => ev.tp === "Treino").length})
+                      </h2>
+                      {partnerPeladas
+                        .filter((ev) => ev.tp === "Treino")
+                        .map((ev) => (
+                          <div
+                            key={ev.id}
+                            className="p-3.5 rounded-xl bg-[#F8F9FA] border border-[#EAEBEF] space-y-2 text-xs"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <p className="font-black text-sm text-[#111317]">{ev.t}</p>
+                                <p className="text-[11px] text-[#6B7280]">
+                                  {ev.q} · {ev.l} · {ev.f.length} na lista
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEventCreateMode("treino");
+                                    setEditingPeladaId(ev.id);
+                                    setPeladaTitle(ev.t);
+                                    setPeladaDate(ev.q);
+                                    setPeladaLocation(ev.l);
+                                    setPeladaRules(ev.r || "");
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-white border border-[#EAEBEF] text-[11px] font-black uppercase"
+                                >
+                                  Editar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    if (!window.confirm(`Excluir treino "${ev.t}"?`)) return;
+                                    const resp = await fetch("/api/hezi/partner/events", {
+                                      method: "POST",
+                                      headers: { "content-type": "application/json" },
+                                      body: JSON.stringify({ action: "delete", event: { id: ev.id } }),
+                                    });
+                                    const data = (await resp.json().catch(() => ({}))) as {
+                                      ok?: boolean;
+                                      evs?: HeziEventItem[];
+                                    };
+                                    if (resp.ok && data.ok && Array.isArray(data.evs)) {
+                                      useHeziPlatform.setState({ evs: data.evs });
+                                      setFeedback({ ok: true, msg: `Treino "${ev.t}" excluído.` });
+                                    }
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-white border border-red-200 text-red-600 text-[11px] font-black uppercase"
+                                >
+                                  Excluir
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+
                   {eventHistory.length > 0 && (
                     <>
                       <button
