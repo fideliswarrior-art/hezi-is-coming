@@ -1629,7 +1629,7 @@ function HeziSuperApp() {
                 }
               }}
             />
-          ) : staff ? (
+          ) : staff && staffSubTab !== "perfil" ? (
             <Staff
               S={S}
               key={role}
