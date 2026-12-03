@@ -462,12 +462,42 @@ export function Boletim({ u }: { u: HeziUser }) {
 
       <div className={C + " p-4 mt-3"}>
         <p className="font-extrabold text-sm mb-1 text-[#111317]">
-           Recado Técnico do Professor
+          Recado Técnico do Professor
         </p>
         <p className="text-sm text-[#6E7381]">
           {u.nota || "Sem recado técnico registrado ainda."}
         </p>
       </div>
+
+      {Array.isArray(u.evalHistory) && u.evalHistory.length > 0 && (
+        <details className={C + " p-4 mt-3"}>
+          <summary className="cursor-pointer list-none flex items-center justify-between text-xs font-extrabold uppercase tracking-wider text-[#111317]">
+            <span>Histórico de Avaliações ({u.evalHistory.length})</span>
+            <span className="text-[#FF5400] normal-case">Ver evolução →</span>
+          </summary>
+          <div className="space-y-2 pt-3">
+            {u.evalHistory.map((evItem) => (
+              <div
+                key={evItem.id}
+                className="flex items-center justify-between gap-2 rounded-xl bg-[#F4F5F7] px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-bold text-[#111317] truncate">
+                    {evItem.date} · {evItem.cycle}
+                    {evItem.partnerName ? ` · ${evItem.partnerName}` : ""}
+                  </p>
+                  {evItem.nota && (
+                    <p className="text-[11px] text-[#6E7381] truncate">&ldquo;{evItem.nota}&rdquo;</p>
+                  )}
+                </div>
+                <span className="n font-extrabold text-[#FF5400] shrink-0">
+                  {evItem.prevOvr} → {evItem.nextOvr} OVR
+                </span>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
       <p className="text-center text-xs text-[#6E7381] mt-3">
          Ficha individual privada · Ciclo de avaliação técnica Mensal.
       </p>

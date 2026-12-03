@@ -822,14 +822,18 @@ export function PartnerDashboardPage({
               </button>
             )}
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="px-2 py-0.5 rounded-md bg-[#FF5500] text-white text-[10px] font-black uppercase">
                   Parceiro
                 </span>
                 <h1 className="text-base sm:text-lg font-black tracking-tight">{activePartner.name}</h1>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#047857] text-[10px] font-bold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+                  Sincronizado
+                </span>
               </div>
               <p className="text-[11px] text-[#6B7280] font-medium">
-                Painel Operacional · Beira de Quadra (Mobile-First)
+                Painel Operacional · Beira de Quadra
               </p>
             </div>
           </div>
