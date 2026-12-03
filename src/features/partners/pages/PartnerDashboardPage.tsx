@@ -2884,6 +2884,27 @@ export function PartnerDashboardPage({
                                 </button>
                               </div>
                             </div>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!window.confirm(`Encerrar treino "${ev.t}" e salvar no histórico?`)) return;
+                                const resp = await fetch("/api/hezi/partner/events", {
+                                  method: "POST",
+                                  headers: { "content-type": "application/json" },
+                                  body: JSON.stringify({ action: "delete", event: { id: ev.id } }),
+                                }).catch(() => null);
+                                if (resp && resp.ok) {
+                                  const data = (await resp.json().catch(() => ({}))) as { evs?: HeziEventItem[] };
+                                  if (Array.isArray(data.evs)) useHeziPlatform.setState({ evs: data.evs });
+                                } else {
+                                  useHeziPlatform.setState({ evs: heziEvents.filter((x) => x.id !== ev.id) });
+                                }
+                                setFeedback({ ok: true, msg: `Treino "${ev.t}" encerrado e salvo no histórico!` });
+                              }}
+                              className="w-full rounded-xl bg-[#FF5500] hover:bg-[#e04b00] text-white text-[11px] font-black uppercase py-2.5 px-3"
+                            >
+                              Encerrar Treino e Salvar Histórico
+                            </button>
                           </div>
                         ))}
                     </div>
